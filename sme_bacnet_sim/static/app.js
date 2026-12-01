@@ -1388,6 +1388,8 @@ function showImportResult(summary, msgs, fileName, failed) {
 
 Shell.init({
   ...PRODUCT,
+  // sme-sim-common >= 1.4 adds its own unsaved marker; this UI already has dirtyInd (ignored by older shells).
+  features: { dirty: false },
   vendor: Shell.vendors.smartEdge,
   about: [["about.stack", t("about.stack.value")]],
   // A function so Shell.helpMenu() sees the links passed above.

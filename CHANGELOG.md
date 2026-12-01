@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-02
+
+### Fixed
+- Compatible with sme-sim-common 1.4: the shell's own unsaved-changes marker is turned off (`features: {dirty: false}`) so it does not duplicate the existing one; a test now accepts the structured `errors` that common 1.4 adds to failed YAML / JSON imports.
+
 ## [0.6.0] - 2026-12-01
 
 ### Fixed
