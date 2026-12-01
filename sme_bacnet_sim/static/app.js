@@ -252,7 +252,7 @@ function renderDevice() {
     <button class="btn" id="btnEditDev">${esc(t("dev.editYaml"))}</button>
     <button class="btn" id="btnTplSave" title="${esc(t("common.device_templates.save.title"))}">${esc(t("common.device_templates.save"))}</button>
     <button class="btn danger" id="btnDelDev">${esc(t("dev.delete"))}</button>`;
-  $("selPri").onchange = (e) => { S.priority = Number(e.target.value); };
+  $("selPri").onchange = (e) => { S.priority = Number(e.target.value); renderBulkBar(); };
   $("btnEditDev").onclick = () => editDevice(d.device_id);
   $("btnCopyDev").onclick = () => copyDevice(d);
   $("btnTplSave").onclick = () => saveAsTemplate(d);
@@ -263,13 +263,17 @@ function renderDevice() {
   };
   $("btnDelDev").onclick = async () => {
     if (!confirm(t("dev.confirmDelete", { name: d.name, id: d.device_id }))) return;
-    try { await api("DELETE", `/api/devices/${d.device_id}`); } catch (e) { toast(e.message); }
+    try {
+      const r = await api("DELETE", `/api/devices/${d.device_id}`);
+      if (r && r.undo) showUndo(t("undo.device", { name: d.name, id: d.device_id }), () => undoToken(r.undo));
+    } catch (e) { toast(e.message); }
   };
   const f = S.filter.toLowerCase();
   for (const o of d.objects) {
     if (f && !d.name.toLowerCase().includes(f) && !o.name.toLowerCase().includes(f)) continue;
     body.appendChild(renderRow(d, o));
   }
+  renderBulkBar();
 }
 
 // Save the device's expanded configuration as a user device template (POST /api/templates/from-device/{id}).
@@ -554,6 +558,85 @@ function pickRow(k, e) {
     S.sel = new Set([k]); S.anchor = k;
   }
   document.querySelectorAll("#points tr[data-k]").forEach((r) => r.classList.toggle("picked", S.sel.has(r.dataset.k)));
+  renderBulkBar();
+}
+
+// ------------------------------------------------------------------ bulk actions / undo
+
+// The bar above the point table acts on the selected points with one request
+// (POST /api/devices/{id}/objects/bulk); points an action does not fit are skipped and listed in a toast.
+function bulkKeys() {
+  const d = currentDevice();
+  if (!d) return [];
+  const have = new Set(d.objects.map((o) => o.k));
+  return [...S.sel].filter((k) => have.has(k));
+}
+
+function renderBulkBar() {
+  const keys = bulkKeys();
+  $("bulkBar").hidden = !keys.length;
+  $("bulkCount").textContent = t("bulk.count", { n: keys.length });
+  $("bulkWrite").title = t("bulk.write.title", { p: S.priority });
+  $("bulkRelinquish").title = t("bulk.relinquish.title", { p: S.priority });
+}
+
+async function bulkAction(action, extra = {}) {
+  const d = currentDevice(), keys = bulkKeys();
+  if (!d || !keys.length) return;
+  if (action === "delete" && !confirm(t("bulk.confirmDelete", { n: keys.length, name: d.name }))) return;
+  try {
+    const r = await api("POST", `/api/devices/${d.device_id}/objects/bulk`, { action, keys, ...extra });
+    if (r.skipped.length) {
+      toast(t("bulk.skipped", { done: r.done.length, n: r.skipped.length,
+        list: r.skipped.slice(0, 5).map((x) => `${x.name}: ${x.reason}`).join("; ") }), r.done.length ? "info" : "error");
+    } else toast(t("bulk.done", { n: r.done.length }), "ok");
+    if (action === "delete" && r.done.length) {
+      r.done.forEach((k) => S.sel.delete(k));
+      renderBulkBar();
+      if (r.undo) showUndo(t("undo.points", { n: r.done.length, name: d.name }), () => undoToken(r.undo));
+    }
+  } catch (e) { toast(e.message); }
+}
+
+function bulkWrite() {
+  const raw = $("bulkValue").value.trim();
+  if (!raw) { $("bulkValue").focus(); return; }
+  bulkAction("write", { value: isNaN(Number(raw)) ? raw : Number(raw), priority: S.priority });
+}
+
+// Undo bar (app-local: the sme-sim-common toast has no buttons). One undo at a time; a new one replaces it.
+let undoTimer = null;
+function showUndo(msg, run, seconds = 10) {
+  let bar = $("undoBar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "undoBar"; bar.className = "undobar"; bar.setAttribute("role", "status");
+    bar.innerHTML = `<span id="undoMsg"></span><button class="btn" id="undoBtn"></button>
+      <button class="btn small" id="undoClose" aria-label="close">✕</button>`;
+    document.body.append(bar);
+  }
+  $("undoMsg").textContent = msg;
+  $("undoBtn").textContent = t("undo.btn");
+  const hide = () => { bar.hidden = true; clearTimeout(undoTimer); };
+  $("undoClose").onclick = hide;
+  $("undoBtn").onclick = async () => {
+    hide();
+    try { await run(); } catch (e) { toast(t("undo.fail", { msg: e.message })); }
+  };
+  bar.hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(hide, seconds * 1000);
+}
+
+async function undoToken(token) {
+  const r = await api("POST", `/api/undo/${token}`);
+  if (r.kind === "device") {
+    toast(r.renumbered ? t("undo.renumbered", { id: r.device_id }) : t("undo.done"), "ok");
+    selectDevice(r.device_id);
+  } else {
+    if (r.restored.length) toast(t("undo.done"), "ok");
+    if (r.conflicts.length) toast(t("undo.conflicts", { list: r.conflicts.map((x) => `${x.name}: ${x.reason}`).join("; ") }));
+  }
 }
 
 function renderRowInner(d, o) {
@@ -1136,9 +1219,19 @@ async function importFiles(e) {
   const files = [...e.target.files]; if (!files.length) return;
   try {
     const fd = new FormData(); files.forEach((f) => fd.append("file", f));
+    // Every import replaces the devices (EDE / Excel keep the network and simulation settings), so the config
+    // text before it is kept for "Restore previous config" (PUT /api/config).
+    let before = null;
+    try { before = await api("GET", "/api/config?format=yaml"); } catch (_) { /* no restore offered */ }
     const r = await api("POST", "/api/config/import", fd);
     if (r && r.warnings && r.warnings.length) toast(`${t("import.warn", { n: r.warnings.length })}\n${r.warnings.slice(0, 5).join("\n")}`, "info");
     else toast(t("import.ok"), "ok");
+    if (typeof before === "string") {
+      showUndo(t("undo.import"), async () => {
+        await api("PUT", "/api/config", before, true);
+        toast(t("undo.importDone"), "ok");
+      }, 30);
+    }
   } catch (er) { toast(t("import.fail", { msg: er.message })); }
   e.target.value = "";
 }
@@ -1383,6 +1476,17 @@ window.addEventListener("beforeunload", (e) => { if (unsaved()) { e.preventDefau
 $("alarmInd").onclick = openAlarms;
 $("netinfo").onclick = openNetwork;
 $("fileImport").onchange = importFiles;
+$("bulkWrite").onclick = bulkWrite;
+$("bulkValue").onkeydown = (e) => { if (e.key === "Enter") bulkWrite(); };
+$("bulkRelinquish").onclick = () => bulkAction("relinquish", { priority: S.priority });
+$("bulkOosOn").onclick = () => bulkAction("oos", { out_of_service: true });
+$("bulkOosOff").onclick = () => bulkAction("oos", { out_of_service: false });
+$("bulkDelete").onclick = () => bulkAction("delete");
+$("bulkClear").onclick = () => {
+  S.sel.clear(); S.anchor = null;
+  document.querySelectorAll("#points tr.picked").forEach((r) => r.classList.remove("picked"));
+  renderBulkBar();
+};
 $("btnAdd").onclick = openAdd;
 $("search").oninput = (e) => { S.filter = e.target.value; renderDevices(); renderDevice(); };
 $("trendClose").onclick = () => { $("trend").hidden = true; S.trend = null; document.querySelectorAll(".points tr.sel").forEach((r) => r.classList.remove("sel")); };

@@ -9,6 +9,8 @@
 | DELETE | `/api/requests` | 清空请求日志 |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
+| POST | `/api/devices/{id}/objects/bulk` | `{"action": "write", "keys": ["analog-value:1", ...], "value": 21, "priority": 8}`；`action` = `write` / `relinquish`（`priority`）/ `oos`（`out_of_service`）/ `delete` / `behavior`（`behavior`）。不适用的点位被跳过：`{"done": [键], "skipped": [{key, name, reason}], "undo": token 或 null}`（delete 后带 `undo`） |
+| POST | `/api/undo/{token}` | 撤销设备删除（`DELETE /api/devices/{id}` 返回 `{"ok": true, "undo": token}`）或批量删除点位：配置和值都会恢复；设备 ID 已被占用时改用下一个空闲 ID（`{"device_id", "renumbered"}`），名称 / ID 已被再次使用的点位列在 `conflicts`。token 只能用一次，2 分钟后失效（404） |
 | PUT | `/api/devices/{id}/objects/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` 或 `{"yaml": "type: ramp\ntarget: SetPoint"}`；`null` / `{"type": "none"}` 表示去掉。立即生效并保存在配置中（计入未保存修改） |
 | GET | `/api/behaviors` | behavior 类型及其参数（`name`、`kind`、`default`、`required`） |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | 确认该对象报警的所有未确认转换 |

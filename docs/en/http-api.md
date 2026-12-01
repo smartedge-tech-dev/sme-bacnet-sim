@@ -9,6 +9,8 @@
 | DELETE | `/api/requests` | clear the request log |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
+| POST | `/api/devices/{id}/objects/bulk` | `{"action": "write", "keys": ["analog-value:1", ...], "value": 21, "priority": 8}`; `action` = `write` / `relinquish` (`priority`) / `oos` (`out_of_service`) / `delete` / `behavior` (`behavior`). Points the action does not fit are skipped: `{"done": [keys], "skipped": [{key, name, reason}], "undo": token or null}` (`undo` after a delete) |
+| POST | `/api/undo/{token}` | undo a device delete (`DELETE /api/devices/{id}` answers `{"ok": true, "undo": token}`) or a bulk point delete: config and values come back; a taken device ID gets the next free one (`{"device_id", "renumbered"}`), points whose name / ID is in use again are listed in `conflicts`. Tokens are single-use and expire after 2 minutes (404) |
 | PUT | `/api/devices/{id}/objects/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` or `{"yaml": "type: ramp\ntarget: SetPoint"}`; `null` / `{"type": "none"}` removes it. Applies at once and is kept in the config (unsaved change) |
 | GET | `/api/behaviors` | behavior types and their parameters (`name`, `kind`, `default`, `required`) |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | acknowledge all unacknowledged transitions of the object's alarm |

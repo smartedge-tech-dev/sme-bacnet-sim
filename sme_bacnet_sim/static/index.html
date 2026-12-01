@@ -25,6 +25,16 @@
 
     <main class="main">
       <section id="devHeader" class="devheader"></section>
+      <div id="bulkBar" class="bulkbar" hidden>
+        <span id="bulkCount" class="meta"></span>
+        <input id="bulkValue" class="bulkvalue" data-i18n-placeholder="bulk.value">
+        <button class="btn" id="bulkWrite" data-i18n="bulk.write" data-i18n-title="bulk.write.title">Write</button>
+        <button class="btn" id="bulkRelinquish" data-i18n="bulk.relinquish" data-i18n-title="bulk.relinquish.title">Relinquish</button>
+        <button class="btn" id="bulkOosOn" data-i18n="bulk.oosOn">OOS on</button>
+        <button class="btn" id="bulkOosOff" data-i18n="bulk.oosOff">OOS off</button>
+        <button class="btn danger" id="bulkDelete" data-i18n="bulk.delete">Delete</button>
+        <button class="btn" id="bulkClear" data-i18n="bulk.clear">Clear selection</button>
+      </div>
       <div class="tablewrap">
         <table class="points">
           <thead><tr>

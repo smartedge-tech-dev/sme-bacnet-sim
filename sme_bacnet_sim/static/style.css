@@ -193,7 +193,7 @@ td.beh.editable:hover { text-decoration: underline dotted; }
 .behnone { color: var(--muted); }
 .propswrap { max-height: 60vh; overflow: auto; }
 table.props { width: 100%; border-collapse: collapse; font-size: 12px; }
-table.props th, table.props td { padding: 3px 6px; border-bottom: 1px solid var(--line, #ddd); text-align: left; vertical-align: top; }
+table.props th, table.props td { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 table.props td.pv { font-family: ui-monospace, monospace; word-break: break-all; max-width: 380px; }
 table.props td.pe { white-space: nowrap; }
 table.props td.pe input { width: 120px; }
@@ -217,3 +217,9 @@ table.props .muted { color: var(--muted); }
 .reqtbl th, .reqtbl td { padding: 2px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .reqtbl tr.bad td:last-child { color: var(--bad); }
 @media (max-width: 760px) { .st-req { display: none; } }
+
+/* bulk actions on the selected points, undo bar (issue #23) */
+.bulkbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--accent-weak); }
+.bulkbar[hidden], .undobar[hidden] { display: none; }
+.bulkbar .bulkvalue { width: 8em; }
+.undobar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 8px 12px; border-radius: 6px; background: var(--ink); color: var(--surface); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }

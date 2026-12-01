@@ -2066,8 +2066,10 @@ class Engine:
         self.publish({"type": "reload"})
         return (t, instance)
 
-    def delete_object(self, device_id: int, oid: Any, source: str) -> None:
-        """DeleteObject: only value objects that nothing else references can be deleted (loops are config-only)."""
+    def delete_object(self, device_id: int, oid: Any, source: str, notify: bool = True) -> None:
+        """DeleteObject: only value objects that nothing else references can be deleted (loops are config-only).
+
+        ``notify=False`` skips the reload broadcast (a bulk delete of the web UI publishes once at the end)."""
         rt = self.devices[device_id]
         obj = rt.app.get_object_id(oid)
         if obj is None:
@@ -2094,7 +2096,8 @@ class Engine:
         if any(o.name == p.cfg.name for o in expand_device(dev)):  # still provided by the template
             dev.removed = [*(dev.removed or []), p.cfg.name]
         self.log("bacnet-delete", f"{source}: device {device_id} deleted {p.key} {p.cfg.name!r}")
-        self.publish({"type": "reload"})
+        if notify:
+            self.publish({"type": "reload"})
 
     async def reinitialize(self, device_id: int, cold: bool, source: str) -> None:
         """Warmstart: runtime state back to the config (values, priority arrays, alarms, behaviors, DCC).

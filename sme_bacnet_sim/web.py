@@ -29,6 +29,7 @@ from .ede import export_ede_zip, import_ede_files
 from .engine import Engine
 from .netsettings import apply_network, list_interfaces, network_view
 from .templates import REGISTRY, expand_device
+from .undo import UndoStore, UndoTracker, bulk_action, undo
 from .xlsx import SCHEMA
 
 STATIC = Path(__file__).parent / "static"
@@ -58,6 +59,15 @@ class EnableReq(BaseModel):
 
 class ProgramReq(BaseModel):
     request: Literal["ready", "load", "run", "halt", "restart", "unload"]
+
+
+class BulkReq(BaseModel):
+    action: Literal["write", "relinquish", "oos", "delete", "behavior"]
+    keys: List[str]  # object keys "type:instance"
+    value: Any = None  # write
+    priority: Optional[int] = None  # write / relinquish (commandable objects)
+    out_of_service: Optional[bool] = None  # oos
+    behavior: Optional[Dict[str, Any]] = None  # behavior (None / {"type": "none"} removes it)
 
 
 class PasteReq(BaseModel):
@@ -92,9 +102,10 @@ def _bad(e: Exception) -> HTTPException:
     return HTTPException(status_code=400, detail=msg)
 
 
-def bacnet_router(engine: Engine) -> APIRouter:
+def bacnet_router(engine: Engine, undo_store: Optional[UndoStore] = None) -> APIRouter:
     """The BACnet-specific routes."""
     r = APIRouter()
+    store = undo_store if undo_store is not None else UndoStore()
 
     async def apply(cfg: SimConfig) -> Dict[str, Any]:
         try:
@@ -204,6 +215,31 @@ def bacnet_router(engine: Engine) -> APIRouter:
         except KeyError as e:
             raise HTTPException(404, str(e))
         return {"ok": True}
+
+    @r.post("/api/devices/{device_id}/objects/bulk")
+    async def bulk(device_id: int, req: BulkReq):
+        """One action on many points; points it does not fit are skipped and listed, the rest still happen."""
+        if req.action == "oos" and req.out_of_service is None:
+            raise HTTPException(400, "out_of_service is required for action oos")
+        if req.action == "write" and req.value is None:
+            raise HTTPException(400, "value is required for action write")
+        try:
+            return await bulk_action(engine, store, device_id, req.action, req.keys, value=req.value,
+                                     priority=req.priority, out_of_service=req.out_of_service,
+                                     behavior=req.behavior)
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+
+    @r.post("/api/undo/{token}")
+    async def undo_route(token: str):
+        """Undo a device delete or a bulk point delete (token from the delete answer; valid for 2 minutes)."""
+        entry = store.pop(token)
+        if entry is None:
+            raise HTTPException(404, "nothing to undo (expired or already undone)")
+        try:
+            return await undo(engine, entry)
+        except (ValueError, ValidationError) as e:
+            raise _bad(e)
 
     @r.get("/api/behaviors")
     async def behaviors():
@@ -426,10 +462,12 @@ class SaveTracker:
 
 
 def create_app(engine: Engine, *, manage_engine: bool = True):
-    app = make_base_app(engine, static_dir=STATIC, product_routers=[bacnet_router(engine)],
+    store = UndoStore()
+    app = make_base_app(engine, static_dir=STATIC, product_routers=[bacnet_router(engine, store)],
                          title="SME BACnetSim", version=__version__, config_model=SimConfig,
                          xlsx=SCHEMA, templates=REGISTRY, devices_attr="devices", device_key="device_id",
                          key_type=int, create_hook=create_hook, duplicate_hook=duplicate_hook,
                          simulation_hook=simulation_hook, import_hooks=IMPORT_HOOKS, manage_engine=manage_engine)
     app.add_middleware(SaveTracker, engine=engine)
+    app.add_middleware(UndoTracker, engine=engine, store=store)
     return app
