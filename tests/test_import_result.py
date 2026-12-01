@@ -111,7 +111,7 @@ def test_importer_exception_is_a_detail_text():
     r = client.post("/api/config/import", files={"file": ("bad.yaml", b"devices: [oops")})
     assert r.status_code == 400
     body = r.json()
-    assert isinstance(body["detail"], str) and body["detail"] and "errors" not in body
+    assert isinstance(body["detail"], str) and body["detail"]  # common >= 1.4 also adds errors / error_details
     r = client.post("/api/config/import", files={"file": ("bad.json", b"{not json")})
     assert r.status_code == 400 and isinstance(r.json()["detail"], str)
 
