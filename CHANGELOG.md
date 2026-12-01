@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-01
+
 ### Changed
 - DeleteObject on a Loop is refused with `object-deletion-not-permitted`: loops are declared in the config only,
   like trend logs and schedules (it used to delete the loop).
@@ -14,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The `ramp` behavior (`target`, `rate`: moves toward the target by at most `rate` units per simulated second,
   from sme-sim-common) and the full list of expression functions (`tan int float bool sum` were missing).
 - Quick start lists `--templates-dir`, `-v`, `--version` and the `validate` subcommand.
+- README and docs home page start with a short Features section (en / ja / zh-CN).
+- Docs checked against the code: `--ip` auto-detect uses the interface prefix length, `POST /api/config/save`
+  without `-c` writes the default config file, `DELETE /api/devices/{id}`, `lsp` / `lsz` object types and life
+  safety keys, SubscribeCOV is not available on the Accumulator, complete list of objects DeleteObject refuses.
 
 ## [0.5.2] - 2026-11-28
 
@@ -164,7 +170,9 @@ First public release.
   property table, copy and paste of devices and objects; English, Japanese and Simplified Chinese.
 - Distribution as a Windows exe and a Docker image (`ghcr.io/smartedge-tech-dev/sme-bacnet-sim`).
 
-[Unreleased]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.2...v0.5.3
+[0.5.2]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.3.0...v0.4.0
