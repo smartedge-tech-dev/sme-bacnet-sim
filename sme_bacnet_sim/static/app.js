@@ -58,7 +58,10 @@ const S = {
   idx: new Map(),      // "d|k" -> object
   trend: null,         // {d, k, data: [[t, v]]}
   priority: 8,         // operator command priority
-  filter: "",
+  filter: "",          // text filter: device name / ID (device list) and point name
+  quick: new Set(),    // active quick filter chips (keys of QUICK), AND-combined
+  events: [],          // event log entries, oldest first (at most LOG_MAX)
+  logHide: new Set(),  // event kinds hidden in the log bar
   sel: new Set(),      // selected point keys of the current device
   anchor: null,        // last clicked point key (Shift range)
   clip: null,          // {kind: "device", device_id, name} | {kind: "objects", device_id, name, objects}
@@ -122,8 +125,8 @@ function setSnapshot(snap) {
   if (snap.requests) setReqStats(snap.requests);
   if (snap.sim_hour != null) $("clock").textContent = hhmm(snap.sim_hour);
   renderSim(snap.simulation);
-  $("log").innerHTML = "";
-  for (const e of snap.events) addLog(e);
+  S.events = snap.events.slice(-LOG_MAX);
+  renderLog();
   renderDevices();
   renderDevice();
   renderAlarms();
@@ -270,12 +273,29 @@ function renderDevice() {
       if (r && r.undo) showUndo(t("undo.device", { name: d.name, id: d.device_id }), () => undoToken(r.undo));
     } catch (e) { toast(e.message); }
   };
-  const f = S.filter.toLowerCase();
-  for (const o of d.objects) {
-    if (f && !d.name.toLowerCase().includes(f) && !o.name.toLowerCase().includes(f)) continue;
-    body.appendChild(renderRow(d, o));
-  }
+  for (const o of d.objects) if (pointVisible(d, o)) body.appendChild(renderRow(d, o));
   renderBulkBar();
+}
+
+// Quick filter chips above the point table (issue #25); AND-combined with each other and with the text filter.
+const QUICK = {
+  alarm: (o) => !!o.event_state && o.event_state !== "normal",
+  oos: (o) => !!o.oos,
+  overridden: (o) => !!o.commandable && !!o.priority && o.priority < 16,  // commanded above relinquish default
+  behavior: (o) => !!o.behavior && o.behavior !== "none",
+};
+
+function pointVisible(d, o) {
+  const f = S.filter.toLowerCase();
+  if (f && !d.name.toLowerCase().includes(f) && !o.name.toLowerCase().includes(f)) return false;
+  for (const k of S.quick) if (!QUICK[k](o)) return false;
+  return true;
+}
+
+function toggleQuick(k) {
+  if (S.quick.has(k)) S.quick.delete(k); else S.quick.add(k);
+  document.querySelectorAll("#quickFilters [data-qf]").forEach((b) => b.setAttribute("aria-pressed", String(S.quick.has(b.dataset.qf))));
+  renderDevice();
 }
 
 // Save the device's expanded configuration as a user device template (POST /api/templates/from-device/{id}).
@@ -570,7 +590,7 @@ function pickRow(k, e) {
 function bulkKeys() {
   const d = currentDevice();
   if (!d) return [];
-  const have = new Set(d.objects.map((o) => o.k));
+  const have = new Set(d.objects.filter((o) => pointVisible(d, o)).map((o) => o.k));  // hidden rows are not acted on
   return [...S.sel].filter((k) => have.has(k));
 }
 
@@ -742,7 +762,7 @@ function updateRow(tr, o, flash = true) {
 
 function applyChanges(msg) {
   if (msg.sim_hour != null) $("clock").textContent = hhmm(msg.sim_hour);
-  let listDirty = false, alarmsDirty = false;
+  let listDirty = false, alarmsDirty = false, rowsDirty = false;
   for (const c of msg.changes) {
     const o = S.idx.get(`${c.d}|${c.k}`);
     if (!o) continue;
@@ -798,6 +818,7 @@ function applyChanges(msg) {
     if (c.d === S.dev) {
       const tr = document.getElementById(`row-${c.d}-${c.k}`);
       if (tr) updateRow(tr, o);
+      if (S.quick.size && !!tr !== pointVisible(currentDevice(), o)) rowsDirty = true;  // entered / left a chip filter
     }
     if (S.trend && S.trend.d === c.d && S.trend.k === c.k) {
       S.trend.data.push([msg.t, c.value]);
@@ -806,6 +827,7 @@ function applyChanges(msg) {
     }
   }
   if (listDirty) renderDevices();
+  if (rowsDirty) renderDevice();
   if (alarmsDirty) renderAlarms();
 }
 
@@ -869,13 +891,77 @@ function drawTrend() {
 
 // ------------------------------------------------------------------ log
 
+const LOG_MAX = 200;
+const logKind = (e) => e.kind || e.level;
+const logShown = () => S.events.filter((e) => !S.logHide.has(logKind(e)));
+
+function logItem(e) {
+  const li = document.createElement("li"), k = logKind(e);
+  li.innerHTML = `<span class="t">${new Date(e.t * 1000).toLocaleTimeString()}</span><span class="k-${esc(k)}">[${esc(k)}] ${esc(e.message)}</span>`;
+  return li;
+}
+
 function addLog(e) {
-  const li = document.createElement("li");
-  li.innerHTML = `<span class="t">${new Date(e.t * 1000).toLocaleTimeString()}</span><span class="k-${esc(e.kind || e.level)}">[${esc(e.kind || e.level)}] ${esc(e.message)}</span>`;
+  const known = S.events.some((x) => logKind(x) === logKind(e));
+  S.events.push(e);
+  if (S.events.length > LOG_MAX) S.events.shift();
+  if (!S.logHide.has(logKind(e))) {
+    const ul = $("log");
+    ul.prepend(logItem(e));
+    while (ul.children.length > LOG_MAX) ul.lastChild.remove();
+  }
+  if (!known) renderLogKinds();
+  renderLogCount();
+}
+
+// Newest first; kinds unticked in the kind menu are hidden (kinds seen for the first time are shown).
+function renderLog() {
   const ul = $("log");
-  ul.prepend(li);
-  while (ul.children.length > 200) ul.lastChild.remove();
-  $("logCount").textContent = `(${ul.children.length})`;
+  ul.innerHTML = "";
+  for (const e of logShown()) ul.prepend(logItem(e));
+  renderLogKinds();
+  renderLogCount();
+}
+
+function renderLogCount() {
+  $("logCount").textContent = S.logHide.size ? `(${logShown().length} / ${S.events.length})` : `(${S.events.length})`;
+}
+
+// Kind multi-select (issue #25): one checkbox per kind present in the log, plus all / none.
+function renderLogKinds() {
+  const kinds = [...new Set(S.events.map(logKind))].sort();
+  const shown = kinds.filter((k) => !S.logHide.has(k)).length;
+  $("logKindSum").textContent = shown === kinds.length ? t("log.kinds.all") : t("log.kinds.some", { n: shown, total: kinds.length });
+  $("logKindList").innerHTML = kinds.map((k) => `<label><input type="checkbox" value="${esc(k)}" ${S.logHide.has(k) ? "" : "checked"}> ${esc(k)}</label>`).join("")
+    + `<div class="logkindbtns"><button type="button" class="btn small" data-all="1">${esc(t("log.kinds.selectAll"))}</button>`
+    + `<button type="button" class="btn small" data-all="0">${esc(t("log.kinds.selectNone"))}</button></div>`;
+}
+
+function onLogKind(e) {
+  const el = e.target;
+  if (el.matches("input[type=checkbox]")) {
+    if (el.checked) S.logHide.delete(el.value); else S.logHide.add(el.value);
+  } else if (el.dataset.all) {
+    S.logHide = el.dataset.all === "1" ? new Set() : new Set(S.events.map(logKind));
+  } else return;
+  renderLog();
+}
+
+// CSV of the events the kind filter shows (same format as the request log export).
+function exportEvents() {
+  downloadCsv("bacnet-events", ["time", "level", "kind", "message"],
+    logShown().map((e) => [new Date(e.t * 1000).toISOString(), e.level, logKind(e), e.message]));
+}
+
+// UTF-8 BOM so that Excel opens the file correctly.
+function downloadCsv(prefix, header, rows) {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [header.join(","), ...rows.map((r) => r.map(q).join(","))];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" }));
+  a.download = `${prefix}-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 function toggleLog() {
@@ -1496,17 +1582,8 @@ function renderRequests() {
 
 // CSV of the filtered entries (all of them, not only the rows shown); UTF-8 BOM so Excel opens it correctly.
 function exportRequests() {
-  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["time", "source", "device", "service", "object", "property", "value", "priority", "result"].join(",")];
-  for (const e of reqFiltered()) {
-    lines.push([new Date(e.t * 1000).toISOString(), e.src, e.dev ?? "broadcast", e.svc, e.obj, e.prop, e.val, e.prio, e.res]
-      .map(q).join(","));
-  }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
-  a.download = `bacnet-requests-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  downloadCsv("bacnet-requests", ["time", "source", "device", "service", "object", "property", "value", "priority", "result"],
+    reqFiltered().map((e) => [new Date(e.t * 1000).toISOString(), e.src, e.dev ?? "broadcast", e.svc, e.obj, e.prop, e.val, e.prio, e.res]));
 }
 
 function connect() {
@@ -1553,6 +1630,11 @@ $("btnAdd").onclick = openAdd;
 $("search").oninput = (e) => { S.filter = e.target.value; renderDevices(); renderDevice(); };
 $("trendClose").onclick = () => { $("trend").hidden = true; S.trend = null; document.querySelectorAll(".points tr.sel").forEach((r) => r.classList.remove("sel")); };
 $("logHead").onclick = () => $("logbar").classList.toggle("collapsed");
+$("logTools").onclick = (e) => e.stopPropagation();  // the kind menu and the CSV button do not collapse the bar
+$("logKindList").onchange = onLogKind;
+$("logKindList").onclick = (e) => { if (e.target.dataset.all) onLogKind(e); };
+$("logCsv").onclick = exportEvents;
+document.querySelectorAll("#quickFilters [data-qf]").forEach((b) => { b.onclick = () => toggleQuick(b.dataset.qf); });
 window.addEventListener("resize", drawTrend);
 window.addEventListener("shell:themechange", drawTrend);
 connect();

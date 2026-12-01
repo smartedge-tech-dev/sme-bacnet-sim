@@ -35,6 +35,12 @@
         <button class="btn danger" id="bulkDelete" data-i18n="bulk.delete">Delete</button>
         <button class="btn" id="bulkClear" data-i18n="bulk.clear">Clear selection</button>
       </div>
+      <div id="quickFilters" class="quickfilters" role="group" data-i18n-aria-label="qf.label">
+        <button type="button" class="chip" data-qf="alarm" aria-pressed="false" data-i18n="qf.alarm" data-i18n-title="qf.alarm.title">In alarm</button>
+        <button type="button" class="chip" data-qf="oos" aria-pressed="false" data-i18n="qf.oos" data-i18n-title="qf.oos.title">Out of service</button>
+        <button type="button" class="chip" data-qf="overridden" aria-pressed="false" data-i18n="qf.overridden" data-i18n-title="qf.overridden.title">Overridden</button>
+        <button type="button" class="chip" data-qf="behavior" aria-pressed="false" data-i18n="qf.behavior" data-i18n-title="qf.behavior.title">Has behavior</button>
+      </div>
       <div class="tablewrap">
         <table class="points">
           <thead><tr>
@@ -57,7 +63,11 @@
   </div>
 
   <section class="logbar" id="logbar">
-    <div class="loghead" id="logHead"><span data-i18n="common.event_log.title">Event log</span> <span id="logCount"></span></div>
+    <div class="loghead" id="logHead"><span data-i18n="common.event_log.title">Event log</span> <span id="logCount"></span>
+      <span class="logtools" id="logTools">
+        <details class="logkinds"><summary id="logKindSum"></summary><div class="logkindlist" id="logKindList"></div></details>
+        <button type="button" class="btn small" id="logCsv" data-i18n="req.csv">Export CSV</button>
+      </span></div>
     <ul id="log" class="log"></ul>
   </section>
 </div>
