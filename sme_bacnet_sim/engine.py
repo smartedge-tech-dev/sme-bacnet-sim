@@ -2003,7 +2003,7 @@ class Engine:
         return (t, instance)
 
     def delete_object(self, device_id: int, oid: Any, source: str) -> None:
-        """DeleteObject: only value objects that nothing else references can be deleted."""
+        """DeleteObject: only value objects that nothing else references can be deleted (loops are config-only)."""
         rt = self.devices[device_id]
         obj = rt.app.get_object_id(oid)
         if obj is None:
@@ -2013,7 +2013,7 @@ class Engine:
             [sc.cfg.name for r in self.devices.values() for sc in r.schedules if p in sc.targets] + \
             [c.point.cfg.name for c in rt.controls if p in c.refs] + \
             [e.cfg.name for e in rt.ees if e.target is p]
-        if p is None or refs:  # device, network port, trend log, schedule, calendar, notification class, referenced
+        if p is None or refs or p.cfg.type == LOOP:  # device, network port, special objects, loops, referenced
             self.log("bacnet-delete", f"{source}: device {device_id} {oid[0]},{oid[1]} not deleted"
                                             + (f" (referenced by {', '.join(refs)})" if refs else ""))
             raise ExecutionError(errorClass="object", errorCode="objectDeletionNotPermitted")

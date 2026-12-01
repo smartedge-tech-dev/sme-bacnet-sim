@@ -38,6 +38,9 @@ devices:
       - {type: av, name: Setpoint, value: 20}
       - {type: bo, name: Fan, value: 0}
       - {type: trend-log, name: TL, log_object: Setpoint, log_interval: 10}
+      - {type: ai, name: Temp, value: 22}
+      - {type: ao, name: Valve, value: 0}
+      - {type: loop, name: TempLoop, controlled_object: Temp, manipulated_object: Valve, setpoint: 22}
   - device_id: 2302
     name: Tmpl-Dev
     template: @TEMPLATE@
@@ -46,6 +49,7 @@ devices:
 AV1 = ObjectIdentifier("analog-value,1")
 BO1 = ObjectIdentifier("binary-output,1")
 TL1 = ObjectIdentifier("trend-log,1")
+LOOP1 = ObjectIdentifier("loop,1")
 
 
 def _code(x) -> str:
@@ -131,7 +135,8 @@ async def _flow():
         assert isinstance(r, SimpleAckPDU), r
         assert _code(await _call(client.read_property(addr, new_av, "object-name"))) == "unknownobject"
         assert not any(o.name == "NewAV" for o in dev_cfg.objects)
-        for oid in (AV1, TL1, ObjectIdentifier("device,2301")):  # referenced by TL / not a value object
+        # referenced by TL / config-only (loop) / referenced by the loop / not a value object
+        for oid in (AV1, TL1, LOOP1, ObjectIdentifier("analog-output,1"), ObjectIdentifier("device,2301")):
             r = await _call(client.request(DeleteObjectRequest(objectIdentifier=oid, destination=addr)))
             assert _code(r) == "objectdeletionnotpermitted", (oid, r)
 

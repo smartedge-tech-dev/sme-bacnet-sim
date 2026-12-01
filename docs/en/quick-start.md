@@ -19,6 +19,10 @@ Open http://127.0.0.1:8080/ . Options:
 | `--foreign-ttl 300` | Foreign device Time-to-Live in seconds (overrides config) |
 | `--host 0.0.0.0 --http-port 8080` | Web UI bind address (default localhost only) |
 | `--browser` | Open the web UI in a browser on start (not opened by default; `--no-browser` is the default) |
+| `--templates-dir DIR` | User device template directory (default: `$SME_BACNET_SIM_TEMPLATES` or `~/.sme-bacnet-sim/templates`) |
+| `-v, --verbose` | Debug logging |
+| `--version` | Print the version and exit |
+| `validate CONFIG` (subcommand) | Check a config file without starting the simulator (exit code 2 on errors) |
 
 ## Connecting a BACnet client
 

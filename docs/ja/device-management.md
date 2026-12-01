@@ -21,7 +21,7 @@
   オブジェクトがテンプレート由来の場合、その名前はデバイスの `removed` リストに追加され、テンプレート展開時にスキップされます
   （テンプレートのオブジェクトを戻すには `removed` から名前を削除します。同名のオブジェクトを作成した場合も
   `removed` から外れます）。削除できないもの（`object` / `object-deletion-not-permitted`）:
-  Device オブジェクト、Network Port、Trend Log、Schedule、Calendar、Notification Class、File、Program、
+  Device オブジェクト、Network Port、Trend Log、Schedule、Calendar、Notification Class、File、Program、Loop（設定ファイルでのみ定義）、
   Event Enrollment、Life Safety Point / Zone、および Trend Log にログ記録されている、Schedule から書き込まれている、
   Pulse Converter / Loop から参照されている、または Event Enrollment で監視されている値オブジェクト。作成時のエラーは、失敗した
   要素番号付きの CreateObject-Error を使用します（`dynamic-creation-not-supported`、`object-identifier-already-exists`、`duplicate-name`、
