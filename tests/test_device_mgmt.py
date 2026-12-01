@@ -90,7 +90,8 @@ async def _flow():
         iams = await client.who_is(address=Address("230:*"), timeout=2)
         addr = {i.iAmDeviceIdentifier[1]: i.pduSource for i in iams}[2301]
 
-        # ---- CreateObject by type with initial values
+        # ---- CreateObject by type with initial values (a config change: dirty, Save persists it, issue #25)
+        assert not engine.dirty
         r = await _call(client.request(CreateObjectRequest(
             objectSpecifier=CreateObjectRequestObjectSpecifier(objectType="analog-value"),
             listOfInitialValues=[_pv("object-name", CharacterString("NewAV")), _pv("present-value", Real(12.5)),
@@ -105,6 +106,8 @@ async def _flow():
         assert str(await client.read_property(addr, new_av, "units")) == "degrees-celsius"
         assert new_av in list(await client.read_property(addr, ObjectIdentifier("device,2301"), "object-list"))
         assert any(o.name == "NewAV" and o.instance == 2 and o.units == "degrees-celsius" for o in dev_cfg.objects)
+        assert engine.dirty and "NewAV" in engine.config_text
+        engine.mark_saved()
         snap = engine.snapshot()["devices"][0]
         assert any(o["name"] == "NewAV" for o in snap["objects"])
 
@@ -131,10 +134,12 @@ async def _flow():
         assert _code(r) == "duplicatename", r
 
         # ---- DeleteObject
+        engine.mark_saved()
         r = await _call(client.request(DeleteObjectRequest(objectIdentifier=new_av, destination=addr)))
         assert isinstance(r, SimpleAckPDU), r
         assert _code(await _call(client.read_property(addr, new_av, "object-name"))) == "unknownobject"
         assert not any(o.name == "NewAV" for o in dev_cfg.objects)
+        assert engine.dirty and "NewAV" not in engine.config_text  # DeleteObject marks the config dirty too
         # referenced by TL / config-only (loop) / referenced by the loop / not a value object
         for oid in (AV1, TL1, LOOP1, ObjectIdentifier("analog-output,1"), ObjectIdentifier("device,2301")):
             r = await _call(client.request(DeleteObjectRequest(objectIdentifier=oid, destination=addr)))

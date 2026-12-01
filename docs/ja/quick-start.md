@@ -1,5 +1,15 @@
 # クイックスタート
 
+Python 3.11 以上（Windows / Linux）があれば PyPI からインストールできます:
+
+```powershell
+pip install sme-bacnet-sim
+sme-bacnet-sim
+```
+
+`-c` なしでは `~/.sme-bacnet-sim/config.yaml`（初回起動時に同梱のデモ設定から作成）で動作します。
+ソースのチェックアウトから動かす場合:
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt

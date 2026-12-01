@@ -6,13 +6,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- A CreateObject / DeleteObject from a BACnet client now marks the config unsaved, like an edit in the web UI, so
+  Save persists it (before: the config was changed but the unsaved marker stayed off) (#25).
+- The README and the cloning guide said Python 3.10+; the package requires Python 3.11+ (#25).
+
 ### Changed
+- Quick start: `pip install sme-bacnet-sim` (PyPI) is the first install path; the source checkout follows (#25).
+- The search box placeholder names what it matches (device name / ID, point name) (#25).
 - Started without `-c` from the source tree or pip, the simulator now runs on `~/.sme-bacnet-sim/config.yaml`,
   created from the bundled demo config on the first run, like the Windows executable since 0.5.2: Save and the
   network dialog no longer write back to the bundled `configs/demo-building.yaml` (#20). The Docker image is
   unchanged (it passes `-c configs/demo-building.yaml`).
 
 ### Added
+- Quick filter chips above the point table (#25): *In alarm* (Event_State not normal), *Out of service*,
+  *Overridden* (commanded at a priority above 16), *Has behavior*; AND-combined with each other and the text
+  filter. Bulk actions act only on the selected points that are shown.
+- Event log (#25): a kind menu in the log bar header shows or hides event kinds; *Export CSV* downloads the
+  events shown (time, level, kind, message), in the same format as the request log export.
 - *Import result* dialog in the web UI (#24): a failed import (Excel, EDE, YAML / JSON) lists every error in a
   table (Sheet / Row / Column / Message, nothing applied) instead of the first five in a toast; an import with
   warnings lists all of them (before: the first five), and the undo bar appears when the dialog is closed.

@@ -20,6 +20,15 @@
 
 ![Property inspector: read and write any property](../assets/screenshots/en/properties.png)
 
+## Quick filters and the event log
+
+- **Quick filters**: the chips above the point table show only the points *In alarm* (Event_State not normal),
+  *Out of service*, *Overridden* (a commandable point commanded at a priority above 16, the relinquish default) or
+  with a behavior (*Has behavior*). Active chips combine with each other and with the text filter on the left
+  (device name / ID, point name). Bulk actions only act on the selected points that are shown.
+- **Event log**: the kind menu in the log bar header hides or shows event kinds (`config`, `bacnet-write`,
+  `alarm`, `error` ...); *Export CSV* downloads the events shown (time, level, kind, message; the last 200).
+
 ## Bulk actions and undo
 
 - **Bulk actions**: with one or more points selected (Ctrl / Shift click), a bar above the point table offers

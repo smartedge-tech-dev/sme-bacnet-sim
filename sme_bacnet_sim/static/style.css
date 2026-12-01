@@ -118,6 +118,18 @@ table.points { width: 100%; border-collapse: collapse; }
 .log .k-error { color: var(--bad); }
 .log .k-bacnet-write { color: var(--accent); }
 .logbar.collapsed .log { display: none; }
+.loghead { display: flex; align-items: center; gap: 6px; }
+.logtools { margin-left: auto; display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-weight: 400; cursor: default; }
+.logkinds { position: relative; }
+.logkinds summary { cursor: pointer; }
+.logkindlist { position: absolute; right: 0; bottom: 100%; z-index: 20; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px;
+  max-height: 50vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; }
+.logkindbtns { display: flex; gap: 6px; margin-top: 4px; }
+.quickfilters { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16px; border-bottom: 1px solid var(--line); }
+.quickfilters .chip { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: transparent; color: var(--muted); cursor: pointer; }
+.quickfilters .chip:hover { color: var(--accent); border-color: var(--accent); }
+.quickfilters .chip[aria-pressed="true"] { background: var(--accent-weak); color: var(--accent); border-color: var(--accent); }
 
 /* ------------------------------------------------------------------ dialogs */
 .dialog { width: min(760px, calc(100vw - 32px)); }

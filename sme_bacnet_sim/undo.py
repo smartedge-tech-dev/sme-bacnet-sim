@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from bacpypes3.errors import ExecutionError
 
-from .config import BINARY_TYPES, MULTISTATE_TYPES, SimConfig, dump_yaml
+from .config import BINARY_TYPES, MULTISTATE_TYPES, SimConfig
 from .engine import Engine, Point
 
 UNDO_TTL = 120.0  # seconds an undo entry stays valid on the server (the web UI offers it for 10 s)
@@ -240,10 +240,7 @@ async def bulk_action(engine: Engine, store: UndoStore, device_id: int, action: 
         done.append(k)
     token = None
     if deleted:
-        was = engine.dirty
-        engine.config_text = dump_yaml(engine.config)  # the deletions are config changes (Save keeps them)
-        if engine.dirty != was:
-            engine.publish({"type": "dirty", "dirty": engine.dirty})
+        engine.config_changed()  # the deletions are config changes (Save keeps them)
         engine.publish({"type": "reload"})
         token = store.put({"kind": "points", "device_id": device_id, "objects": deleted})
     if skipped:
