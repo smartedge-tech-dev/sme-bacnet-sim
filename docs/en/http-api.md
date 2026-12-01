@@ -3,8 +3,8 @@
 | Method | Path | |
 |---|---|---|
 | GET | `/api/version` | `{name, version, common_version}` |
-| GET | `/api/state` | full snapshot |
-| WS | `/ws` | snapshot + value changes + log events |
+| GET | `/api/state` | full snapshot (`dirty`: the running config has unsaved changes) |
+| WS | `/ws` | snapshot + value changes + log events + `{"type": "dirty", "dirty": false}` after Save |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | acknowledge all unacknowledged transitions of the object's alarm |

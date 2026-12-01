@@ -6,6 +6,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Started without `-c` from the source tree or pip, the simulator now runs on `~/.sme-bacnet-sim/config.yaml`,
+  created from the bundled demo config on the first run, like the Windows executable since 0.5.2: Save and the
+  network dialog no longer write back to the bundled `configs/demo-building.yaml` (#20). The Docker image is
+  unchanged (it passes `-c configs/demo-building.yaml`).
+
+### Added
+- Unsaved-changes indicator (#20): the snapshot has `dirty` (the running config differs from the config file);
+  the header shows an *Unsaved* marker (click to save), *Save configuration* is enabled only then, and closing or
+  reloading the page with unsaved changes asks first. Only configuration changes count (device / object add,
+  delete and edit, the config text, imports, behaviors, client writes kept in the config); simulated values and
+  present-value writes do not. Command line overrides (`--ip`, `--bacnet-port`, `--foreign-*`) start dirty.
+  `/ws` sends `{"type": "dirty", "dirty": false}` after a Save.
+
+### Fixed
+- Client writes that are kept in the config (schedule content and targets, calendar date list, notification-class
+  recipient list) are now written by Save as well; before, only Export contained them.
+
 ## [0.5.3] - 2026-12-01
 
 ### Changed

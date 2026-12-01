@@ -12,7 +12,7 @@ Open http://127.0.0.1:8080/ . Options:
 
 | Option | Meaning |
 |---|---|
-| `-c, --config FILE` | YAML/JSON config (defaults to `configs/demo-building.yaml`; Windows exe: `~/.sme-bacnet-sim/config.yaml`, created from the demo config on the first run, so web UI edits are kept) |
+| `-c, --config FILE` | YAML/JSON config (defaults to `~/.sme-bacnet-sim/config.yaml`, created from the bundled `configs/demo-building.yaml` on the first run, so Save and network changes never modify the bundled demo; the Docker image runs with `-c configs/demo-building.yaml`) |
 | `--ip 192.168.1.10/24` | NIC address for BACnet/IP (default: auto-detect, with the interface's prefix length; /24 if it cannot be found) |
 | `--bacnet-port 47808` | BACnet/IP UDP port |
 | `--foreign-bbmd 192.168.2.1[:47808]` | Register as a foreign device with this BBMD (overrides config) |
@@ -49,6 +49,8 @@ without restarting and writes the `network:` section back to the config file (ot
 left as they are; comments inside `network:` are lost). Command-line options such as `--ip` / `--bacnet-port` still
 win at the next start. Clients have to discover the devices again after a change.
 Not supported: switching off Read-Property-Multiple or segmentation support (always on).
+
+**Unsaved changes**: configuration changes (devices and objects added, deleted or edited, the config text, imports, behaviors, client writes that are kept in the config such as schedule content) show an *Unsaved* marker in the header and enable *Save configuration*; clicking the marker saves. Closing or reloading the page with unsaved changes asks first. Simulated values and present-value writes are runtime state and do not count. *Apply* in the network dialog writes its section itself, so a saved config stays saved.
 
 ![BACnet network settings, applied without a restart](../assets/screenshots/en/network.png)
 

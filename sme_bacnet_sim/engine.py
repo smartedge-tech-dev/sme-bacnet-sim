@@ -792,6 +792,9 @@ class Engine:
         self.config_path = config_path
         # YAML text of the running config (GET /api/config, POST /api/config/save write it back verbatim)
         self.config_text = config_text if config_text is not None else dump_yaml(config)
+        # Text last written to (or read from) the config file; ``dirty`` = config_text differs from it.
+        # None = the running config differs from the file in an unknown way (command line overrides).
+        self.saved_text: Optional[str] = self.config_text
         self.devices: Dict[int, DeviceRuntime] = {}
         self.router_app: Optional[Application] = None
         self.bind_address: str = ""
@@ -837,6 +840,28 @@ class Engine:
             "%s: %s", fields.get("kind", level), message)
         self.publish({"type": "log", "event": ev})
         return ev
+
+    # ---- unsaved changes
+
+    @property
+    def dirty(self) -> bool:
+        """True when the running config differs from the config file, i.e. Save would change it.
+
+        Only configuration changes count (device / object add, delete and edit, config text, imports, network
+        settings, client writes kept in the config such as schedule content); simulated values and
+        present-value writes are runtime state and never make the config dirty."""
+        return self.saved_text is None or self.config_text != self.saved_text
+
+    def mark_saved(self) -> None:
+        """The running config text was written to the config file (POST /api/config/save)."""
+        was = self.dirty
+        self.saved_text = self.config_text
+        if was:
+            self.publish({"type": "dirty", "dirty": False})
+
+    def mark_dirty(self) -> None:
+        """The running config differs from the file although the text was not edited (command line overrides)."""
+        self.saved_text = None
 
     def log(self, kind: str, text: str) -> Dict[str, Any]:
         """Log a BACnet event of category ``kind`` (alarm, bacnet-write, config, error ...)."""
@@ -1507,9 +1532,11 @@ class Engine:
         self._persist(rt, n.cfg, recipients=cfgs)
         self.log("alarm", f"{rt.cfg.name}/{n.cfg.name}: recipient list updated ({len(cfgs)} recipient(s))")
 
-    @staticmethod
-    def _persist(rt: DeviceRuntime, cfg: ObjectConfig, **fields: Any) -> None:
-        """Keep runtime changes of an object in the device config (persisted by Save / Export)."""
+    def _persist(self, rt: DeviceRuntime, cfg: ObjectConfig, **fields: Any) -> None:
+        """Keep runtime changes of an object in the device config (persisted by Save / Export).
+
+        The config text is re-dumped (as for device edits: comments are lost on the next Save), so that Save
+        writes the change and the config becomes dirty."""
         for k, v in fields.items():
             setattr(cfg, k, v)
         o = next((o for o in rt.cfg.objects if o.name == cfg.name), None)
@@ -1521,6 +1548,10 @@ class Engine:
         elif o is not cfg:
             for k, v in fields.items():
                 setattr(o, k, v)
+        was = self.dirty
+        self.config_text = dump_yaml(self.config)
+        if self.dirty != was:
+            self.publish({"type": "dirty", "dirty": self.dirty})
 
     def _sync_calendar(self, rt: DeviceRuntime, c: Calendar) -> None:
         """Calendar Date_List (written / AddListElement / RemoveListElement) -> config ``dates``."""
@@ -2175,6 +2206,7 @@ class Engine:
             "simulation": self.config.simulation.model_dump(),
             "sim_hour": self.sim_hour,
             "config_path": self.config_path,
+            "dirty": self.dirty,
             "devices": devices,
             "events": list(self.events)[-50:],
         }

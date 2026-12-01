@@ -1,4 +1,5 @@
-"""Default config location: bundled demo config, or ~/.sme-bacnet-sim/config.yaml for the Windows executable."""
+"""Default config location: ~/.sme-bacnet-sim/config.yaml, created from the bundled demo config (all ways of
+running: source tree, pip, Windows executable), so Save never writes back to the bundled file."""
 
 import shutil
 import sys
@@ -42,6 +43,10 @@ def started(monkeypatch):
         def __init__(self, cfg, config_path=None, config_text=None):
             seen["config_path"] = config_path
             seen["config_text"] = config_text
+            seen["dirty"] = False
+
+        def mark_dirty(self):
+            seen["dirty"] = True
 
     monkeypatch.setattr(cli, "Engine", FakeEngine)
     monkeypatch.setattr(cli, "create_app", lambda engine: engine)
@@ -50,10 +55,11 @@ def started(monkeypatch):
     return seen
 
 
-def test_not_frozen_uses_bundled_demo(home, monkeypatch):
+def test_not_frozen_first_run_copies_demo(home, monkeypatch):
     monkeypatch.delattr(sys, "frozen", raising=False)
-    assert cli.default_config_path() == DEMO
-    assert not (home / ".sme-bacnet-sim").exists()
+    p = cli.default_config_path()
+    assert p == home / ".sme-bacnet-sim" / "config.yaml"
+    assert p.read_bytes() == DEMO.read_bytes()
 
 
 def test_user_data_dir_matches_package_name(home):
@@ -96,8 +102,16 @@ def test_frozen_main_with_config_option(home, frozen, started, tmp_path):
     assert not (home / ".sme-bacnet-sim").exists()
 
 
-def test_not_frozen_main_runs_on_bundled_demo(home, started, monkeypatch):
+def test_not_frozen_main_runs_on_user_config(home, started, monkeypatch):
     monkeypatch.delattr(sys, "frozen", raising=False)
+    demo = DEMO.read_bytes()
     assert cli.main([]) == 0
-    assert Path(started["config_path"]) == DEMO
-    assert not (home / ".sme-bacnet-sim").exists()
+    user = home / ".sme-bacnet-sim" / "config.yaml"
+    assert Path(started["config_path"]) == user and user.read_bytes() == demo
+    assert DEMO.read_bytes() == demo and not started["dirty"]
+
+
+def test_command_line_overrides_mark_dirty(home, started, monkeypatch):
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert cli.main(["--bacnet-port", "47999"]) == 0
+    assert started["config_text"] is None and started["dirty"]
