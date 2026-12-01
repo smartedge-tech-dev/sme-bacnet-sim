@@ -14,3 +14,13 @@
   （数组、列表、序列）以 JSON 显示，在 UI 中只读。Object_Identifier、Object_Type、Property_List 不从 UI 写入。
 
 ![属性查看器：读写任意属性](../assets/screenshots/zh/properties.png)
+
+## 批量操作与撤销
+
+- **批量操作**：选中一个或多个点位（Ctrl / Shift 点击）后，点位表上方出现操作栏：*写入*（输入框中的值；可命令点位
+  使用设备标题栏所选的优先级）、*Relinquish*（同一优先级）、*OOS 开* / *OOS 关* 和 *删除*。只发一次请求
+  （`POST /api/devices/{id}/objects/bulk`）；不适用的点位（给 binary 点位写数值、对不可命令点位 relinquish、
+  被 trend log / schedule / loop 引用的点位）会被跳过并在提示中列出，其余点位照常执行。
+- **撤销**：删除设备或点位后，*撤销* 栏保留 10 秒。撤销会恢复配置和值（present value 或 priority array、
+  out-of-service）；如果设备 ID 在此期间已被占用，则以下一个空闲 ID 恢复。导入（YAML / JSON、Excel、EDE，都会替换
+  设备）后，该栏在 30 秒内提供恢复导入前的配置。不支持多步撤销。

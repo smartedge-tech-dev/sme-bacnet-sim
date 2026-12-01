@@ -19,3 +19,16 @@
   Object_Type and Property_List are never written from the UI.
 
 ![Property inspector: read and write any property](../assets/screenshots/en/properties.png)
+
+## Bulk actions and undo
+
+- **Bulk actions**: with one or more points selected (Ctrl / Shift click), a bar above the point table offers
+  *Write* (the value in the box; commandable points at the priority chosen in the device header), *Relinquish*
+  (that priority), *OOS on* / *OOS off* and *Delete*. It is one request (`POST /api/devices/{id}/objects/bulk`);
+  points an action does not fit (a number written to a binary point, relinquish on a non-commandable point, a point
+  referenced by a trend log / schedule / loop) are skipped and listed in a notice, the others are still done.
+- **Undo**: after deleting a device or points an *Undo* bar stays for 10 seconds. Undo puts the configuration and
+  the values (present value or priority array, out-of-service) back; if the device ID was taken in the meantime the
+  device comes back with the next free ID. After an import (YAML / JSON, Excel, EDE: every import replaces the
+  devices) the bar offers to restore the configuration from before the import for 30 seconds. There is no
+  multi-step undo.
