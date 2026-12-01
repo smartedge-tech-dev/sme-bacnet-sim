@@ -869,6 +869,14 @@ class Engine:
         """The running config differs from the file although the text was not edited (command line overrides)."""
         self.saved_text = None
 
+    def config_changed(self) -> None:
+        """The config objects were changed in place (runtime persistence, CreateObject / DeleteObject, bulk delete):
+        re-dump the config text so that Save writes the change, and broadcast a dirty-state change."""
+        was = self.dirty
+        self.config_text = dump_yaml(self.config)
+        if self.dirty != was:
+            self.publish({"type": "dirty", "dirty": self.dirty})
+
     def log(self, kind: str, text: str) -> Dict[str, Any]:
         """Log a BACnet event of category ``kind`` (alarm, bacnet-write, config, error ...)."""
         return self.log_event("error" if kind == "error" else "info", text, kind=kind)
@@ -1554,10 +1562,7 @@ class Engine:
         elif o is not cfg:
             for k, v in fields.items():
                 setattr(o, k, v)
-        was = self.dirty
-        self.config_text = dump_yaml(self.config)
-        if self.dirty != was:
-            self.publish({"type": "dirty", "dirty": self.dirty})
+        self.config_changed()
 
     def _sync_calendar(self, rt: DeviceRuntime, c: Calendar) -> None:
         """Calendar Date_List (written / AddListElement / RemoveListElement) -> config ``dates``."""
@@ -2062,6 +2067,7 @@ class Engine:
         dev.objects.append(oc)  # persisted by Save / Export
         if dev.removed and name in dev.removed:
             dev.removed.remove(name)
+        self.config_changed()  # a config change like a device edit: dirty, persisted by Save
         self.log("bacnet-create", f"{source}: device {device_id} created {t},{instance} {name!r}")
         self.publish({"type": "reload"})
         return (t, instance)
@@ -2069,7 +2075,8 @@ class Engine:
     def delete_object(self, device_id: int, oid: Any, source: str, notify: bool = True) -> None:
         """DeleteObject: only value objects that nothing else references can be deleted (loops are config-only).
 
-        ``notify=False`` skips the reload broadcast (a bulk delete of the web UI publishes once at the end)."""
+        ``notify=False`` skips the config re-dump and the reload broadcast (a bulk delete of the web UI does both
+        once at the end)."""
         rt = self.devices[device_id]
         obj = rt.app.get_object_id(oid)
         if obj is None:
@@ -2097,6 +2104,7 @@ class Engine:
             dev.removed = [*(dev.removed or []), p.cfg.name]
         self.log("bacnet-delete", f"{source}: device {device_id} deleted {p.key} {p.cfg.name!r}")
         if notify:
+            self.config_changed()  # a config change like a device edit: dirty, persisted by Save
             self.publish({"type": "reload"})
 
     async def reinitialize(self, device_id: int, cold: bool, source: str) -> None:
