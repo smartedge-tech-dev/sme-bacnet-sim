@@ -11,7 +11,7 @@ most BACnet tools and integrators exchange.
   The state-text file is recognised by its header. Semicolon or comma delimiters, UTF-8 (with or without
   BOM) and cp1252 are accepted. Rows are grouped into one device per device instance (name taken from the
   device row, else `Device-<id>`); `settable = Y` on AV/BV/MSV makes the object commandable. Object types
-  the simulator does not support are skipped and reported as warnings in the event log. Network and
+  the simulator does not support are skipped and reported as warnings, listed in the *Import result* dialog of the web UI (row = CSV line). Network and
   simulation settings of the running config are kept; imported objects are static (no behaviors).
 - **Trend logs** (object type 20): export writes the trend-log settings into the `vendor-specific-address`
   column as `key=value` pairs separated by `|` (e.g. `log_object=RoomTemp|log_interval=60|logging_type=cov`;

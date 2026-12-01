@@ -80,7 +80,9 @@ async function api(method, url, body, raw) {
     if (typeof data === "string") throw new Error(data);
     const msg = data.error || (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data));
     const errs = data.errors || [];
-    throw new Error(errs.length ? `${msg}: ${errs.slice(0, 5).join("; ")}` : msg);
+    const err = new Error(errs.length ? `${msg}: ${errs.slice(0, 5).join("; ")}` : msg);
+    err.summary = msg; err.errors = errs;  // the full list, e.g. for the import result dialog
+    throw err;
   }
   return data;
 }
@@ -1224,16 +1226,76 @@ async function importFiles(e) {
     let before = null;
     try { before = await api("GET", "/api/config?format=yaml"); } catch (_) { /* no restore offered */ }
     const r = await api("POST", "/api/config/import", fd);
-    if (r && r.warnings && r.warnings.length) toast(`${t("import.warn", { n: r.warnings.length })}\n${r.warnings.slice(0, 5).join("\n")}`, "info");
-    else toast(t("import.ok"), "ok");
-    if (typeof before === "string") {
+    const warnings = (r && r.warnings) || [];
+    const offerUndo = () => {
+      if (typeof before !== "string") return;
       showUndo(t("undo.import"), async () => {
         await api("PUT", "/api/config", before, true);
         toast(t("undo.importDone"), "ok");
       }, 30);
+    };
+    if (warnings.length) {
+      // The undo bar is offered once the dialog is closed, so its countdown does not run behind the modal.
+      showImportResult(t("importres.warned", { n: warnings.length }), warnings, files[0].name, false).then(offerUndo);
+    } else {
+      toast(t("import.ok"), "ok");
+      offerUndo();
     }
-  } catch (er) { toast(t("import.fail", { msg: er.message })); }
+  } catch (er) {
+    const errs = er.errors || [];
+    toast(t("import.fail", { msg: errs.length ? (er.summary || t("importres.failed", { n: errs.length })) : er.message }));
+    showImportResult(errs.length ? t("importres.failed", { n: errs.length }) : t("importres.failed1"),
+      errs.length ? errs : [er.summary || er.message], files[0].name, true);
+  }
   e.target.value = "";
+}
+
+// ------------------------------------------------------------------ import result dialog (issue #24)
+
+// Split one import message into sheet / row / column / text. The importers report plain strings:
+// Excel "<sheet> row N, column 'x': reason" or "<sheet>: reason", EDE "line N: reason"; others are kept whole.
+function parseImportMsg(text, xlsx) {
+  let m = /^line (\d+): ([\s\S]*)$/.exec(text);
+  if (m) return { sheet: "", row: m[1], col: "", msg: m[2] };
+  if (!xlsx) return { sheet: "", row: "", col: "", msg: text };
+  m = /^(\S+) row (\d+)(?:, column (['"])(.*?)\3)?: ([\s\S]*)$/.exec(text);
+  if (m) return { sheet: m[1], row: m[2], col: m[4] || "", msg: m[5] };
+  m = /^(\S+): ([\s\S]*)$/.exec(text);
+  if (m && m[1] !== "workbook") return { sheet: m[1], row: "", col: "", msg: m[2] };
+  return { sheet: "", row: "", col: "", msg: text };
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* not a secure context */ }
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  $("dlgImport").appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+// Show every import error / warning in a table; resolves when the dialog is closed.
+function showImportResult(summary, msgs, fileName, failed) {
+  const xlsx = /\.xlsx$/i.test(fileName || "");
+  $("importSummary").textContent = summary;
+  $("importSummary").classList.toggle("bad", failed);
+  $("importFile").textContent = fileName || "";
+  $("importRows").innerHTML = msgs.map((text) => {
+    const p = parseImportMsg(String(text), xlsx);
+    return `<tr><td>${esc(p.sheet)}</td><td>${esc(p.row)}</td><td>${esc(p.col)}</td><td>${esc(p.msg)}</td></tr>`;
+  }).join("");
+  $("importCopy").onclick = async () => {
+    const ok = await copyText([`${summary} (${fileName || ""})`, ...msgs].join("\n"));
+    toast(ok ? t("importres.copied") : t("importres.copyFail"), ok ? "ok" : "error");
+  };
+  const dlg = $("dlgImport");
+  return new Promise((resolve) => {
+    if (dlg.open) dlg.close();
+    dlg.addEventListener("close", () => resolve(), { once: true });
+    dlg.showModal();
+  });
 }
 
 // ------------------------------------------------------------------ shell / menus

@@ -64,6 +64,24 @@
 
 <input type="file" id="fileImport" accept=".yaml,.yml,.json,.csv,.zip,.xlsx" multiple hidden>
 
+<dialog id="dlgImport" class="dialog sh-dialog importdlg">
+  <form method="dialog" class="dlgform">
+    <h3 data-i18n="importres.title">Import result</h3>
+    <div class="importhead"><span id="importSummary"></span> <span class="reqnote" id="importFile"></span></div>
+    <div class="reqwrap">
+      <table class="reqtbl importtbl">
+        <thead><tr><th data-i18n="importres.sheet">Sheet</th><th data-i18n="importres.row">Row</th>
+          <th data-i18n="importres.column">Column</th><th data-i18n="importres.message">Message</th></tr></thead>
+        <tbody id="importRows"></tbody>
+      </table>
+    </div>
+    <div class="dlgbtns">
+      <button class="btn" type="button" id="importCopy" data-i18n="importres.copy">Copy all</button>
+      <button class="btn primary" value="default" data-i18n="common.dlg.close">Close</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlgYaml" class="dialog sh-dialog">
   <form method="dialog" class="dlgform">
     <h3 id="yamlTitle"></h3>

@@ -223,3 +223,9 @@ table.props .muted { color: var(--muted); }
 .bulkbar[hidden], .undobar[hidden] { display: none; }
 .bulkbar .bulkvalue { width: 8em; }
 .undobar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 8px 12px; border-radius: 6px; background: var(--ink); color: var(--surface); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
+
+/* import result dialog (issue #24) */
+.importdlg { width: min(900px, calc(100vw - 32px)); }
+.importhead { font-size: 13px; margin-bottom: 6px; }
+#importSummary.bad { color: var(--bad); font-weight: 600; }
+.importtbl td:last-child { white-space: pre-wrap; word-break: break-word; }

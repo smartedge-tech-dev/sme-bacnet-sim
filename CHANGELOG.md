@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   unchanged (it passes `-c configs/demo-building.yaml`).
 
 ### Added
+- *Import result* dialog in the web UI (#24): a failed import (Excel, EDE, YAML / JSON) lists every error in a
+  table (Sheet / Row / Column / Message, nothing applied) instead of the first five in a toast; an import with
+  warnings lists all of them (before: the first five), and the undo bar appears when the dialog is closed.
+  *Copy all* copies the list as plain text. An import without warnings keeps the short confirmation.
 - Bulk actions on the selected points (#23): a bar above the point table writes one value, relinquishes, sets or clears Out_Of_Service or deletes all selected points with one request (new `POST /api/devices/{id}/objects/bulk`, also `behavior`); points an action does not fit are skipped and listed.
 - Undo after deleting a device or points (#23): an *Undo* bar for 10 s restores the configuration and the values (a taken device ID gets the next free one). `DELETE /api/devices/{id}` and a bulk delete return an `undo` token for the new `POST /api/undo/{token}`. After an import the bar offers to restore the configuration from before it (30 s).
 - Behavior editor in the web UI: click a point's Behavior cell to pick a type (or none), fill in its

@@ -47,7 +47,12 @@ Every row is checked; all errors are reported together, each with the sheet, the
 e.g. `Points row 12, column 'instance': not an integer: 'abc'` — nothing is applied while errors remain.
 Checked are number / boolean / YAML formats, object types and unit codes, `device_id` references, duplicate
 device ids, object names and instances, `state_texts` references and the object settings themselves.
-Warnings (e.g. an unknown column that was ignored) are written to the event log, as for EDE import.
+In the web UI a failed import opens the *Import result* dialog: the number of errors (nothing was applied)
+and a table of all of them with the columns Sheet / Row / Column / Message; *Copy all* copies the list as
+plain text. Warnings (e.g. an unknown column that was ignored) do not stop the import; the same dialog then
+lists every warning ("Imported with N warnings"), and the *Undo* bar for the previous configuration appears
+when it is closed. An import without warnings only shows a confirmation. The API returns the messages as
+`errors` (status 400) or `warnings` (status 200), see [HTTP API](http-api.md).
 
 ## Round trip and export warnings
 
