@@ -1820,6 +1820,33 @@ class Engine:
             raise KeyError(f"no object {key} on device {device_id}")
         return rt.by_key[key]
 
+    def set_behavior(self, device_id: int, key: str, spec: Optional[Dict[str, Any]]) -> None:
+        """Replace an object's behavior (web UI behavior editor); ``None`` / ``{"type": "none"}`` removes it.
+
+        The new behavior is built first (an invalid spec raises ``ValueError`` and changes nothing), then swapped in
+        and kept in the device config (config dirty; Save persists it). Value continuity: the present value is not
+        touched. Stateful types (random_walk, follow, ramp, counter, pulse) continue from it; absolute types (sine,
+        random, expr, replay) take their own value on the next tick. Without a behavior the value holds."""
+        p = self.point(device_id, key)
+        if spec is not None and not isinstance(spec, dict):
+            raise ValueError("behavior must be a mapping with a 'type'")
+        if spec is not None and "type" not in spec:
+            raise ValueError("behavior needs 'type'")
+        if spec is not None and spec.get("type") in (None, "none", "static"):
+            spec = None
+        if spec is not None:
+            spec = {k: v for k, v in spec.items() if v is not None and v != ""}
+        behavior = make_behavior(spec, self.base_dir, p.cfg.type)
+        rt = self.devices[device_id]
+        # On a template device an explicit "none" is stored: an override entry without a behavior would bring the
+        # template's behavior back on the next load.
+        stored = spec if spec is not None or not rt.cfg.template else {"type": "none"}
+        p.behavior = behavior
+        p.error = None
+        self._persist(rt, p.cfg, behavior=stored)
+        self.log("config", f"{rt.cfg.name}/{p.cfg.name}: behavior set to {(spec or {}).get('type', 'none')}")
+        self.request_scan()
+
     async def write(self, device_id: int, key: str, value: Any, priority: Optional[int] = None) -> None:
         p = self.point(device_id, key)
         v = p.coerce(value)

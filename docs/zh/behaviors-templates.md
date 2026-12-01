@@ -41,6 +41,17 @@ CSV 可用 `sme-bacnet-sim record` 从真实设备（只读）录制，见[克�
 
 处于 **out of service** 的对象会停止跟随其 behavior，这就是注入固定值或故障的方法。在 UI 中写入模拟输入时，会自动将其置为 out of service。
 
+## 在 Web UI 中编辑
+
+点击点位的 **Behavior** 单元格（没有 behavior 时显示 `—`）打开 behavior 编辑器：选择类型（或“无”，此时值保持不变），
+填写参数（留空即使用显示的默认值），然后点 **应用**。表单由 `GET /api/behaviors` 生成。**高级：YAML** 以文本形式
+编辑 behavior，适合长表达式或表单中没有的键。修改立即生效，保存在配置中并计入未保存修改，**保存** 后持久化（在模板
+设备上去掉 behavior 时，覆盖条目中会写入 `behavior: {type: none}`）。
+
+切换时当前值保持不变：`random_walk`、`follow`、`ramp`、`counter`、`pulse` 从当前值继续变化；`sine`、`random`、
+`expr`、`replay` 是绝对值，在下一个周期取各自的值。同样的操作也可以通过
+`PUT /api/devices/{id}/objects/{type:instance}/behavior` 完成（[HTTP API](http-api.md)）。
+
 ## 模板
 
 `lighting`、`split_ac`、`ahu`、`power_meter`、`env_sensor`、`pv_inverter`、`custom`——见 [sme_bacnet_sim/templates.py](https://github.com/smartedge-tech-dev/sme-bacnet-sim/blob/main/sme_bacnet_sim/templates.py)。添加自己的模板只需一个约 20 行的函数。

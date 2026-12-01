@@ -66,6 +66,22 @@
   </form>
 </dialog>
 
+<dialog id="dlgBeh" class="dialog sh-dialog behdlg">
+  <form method="dialog" class="dlgform">
+    <h3 id="behTitle"></h3>
+    <label><span data-i18n="beh.type">Behavior type</span><select id="behType"></select></label>
+    <div id="behParams" class="behparams"></div>
+    <label class="behadv"><span><input type="checkbox" id="behAdv"> <span data-i18n="beh.advanced">Advanced: YAML</span></span></label>
+    <textarea id="behYaml" spellcheck="false" rows="8" hidden></textarea>
+    <p class="hint" data-i18n="beh.hint"></p>
+    <div class="err" id="behErr"></div>
+    <div class="dlgbtns">
+      <button class="btn" value="cancel" data-i18n="common.dlg.cancel">Cancel</button>
+      <button class="btn primary" id="behApply" value="default" data-i18n="common.dlg.apply">Apply</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlgAdd" class="dialog sh-dialog">
   <form method="dialog" class="dlgform">
     <h3 data-i18n="add.title">Add device</h3>

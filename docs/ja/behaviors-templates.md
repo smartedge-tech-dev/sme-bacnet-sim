@@ -45,6 +45,18 @@ CSV は `sme-bacnet-sim record` で実機から（読み取り専用で）記録
 **out of service** のオブジェクトは behavior に従わなくなります。これを利用して固定値やフォールトを注入できます。
 UI からシミュレートされた入力に書き込むと、自動的に out of service になります。
 
+## Web UI での編集
+
+ポイントの **Behavior** セル（behavior がない場合は `—`）をクリックすると behavior エディタが開きます。種類（または
+値を保持する「なし」）を選び、パラメータを入力して（空欄は表示中の既定値）**適用** します。フォームは
+`GET /api/behaviors` から組み立てられます。**詳細: YAML** では behavior をテキストで編集でき、長い式やフォームにない
+キーに使います。変更はすぐに反映され、設定に保持されて未保存の変更になるので、**保存** で永続化されます（テンプレート
+デバイスで behavior を外した場合は上書きエントリに `behavior: {type: none}` が入ります）。
+
+切り替えても現在値は保持されます。`random_walk`、`follow`、`ramp`、`counter`、`pulse` はその値から続けて動き、
+`sine`、`random`、`expr`、`replay` は絶対値なので次の周期で自身の値になります。同じ操作は
+`PUT /api/devices/{id}/objects/{type:instance}/behavior` でも行えます（[HTTP API](http-api.md)）。
+
 ## テンプレート
 
 `lighting`、`split_ac`、`ahu`、`power_meter`、`env_sensor`、`pv_inverter`、`custom` — 詳細は

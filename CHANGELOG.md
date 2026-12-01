@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   unchanged (it passes `-c configs/demo-building.yaml`).
 
 ### Added
+- Behavior editor in the web UI: click a point's Behavior cell to pick a type (or none), fill in its
+  parameters or edit the mapping as YAML; it applies at once and counts as an unsaved change, so Save keeps
+  it. New `PUT /api/devices/{id}/objects/{type:instance}/behavior` and `GET /api/behaviors` (the parameter
+  schema the form is built from). The present value is kept when switching (#22).
 - BACnet request log (#21): *View → Request log…* lists every request the simulator receives (source with SNET/SADR
   when routed, target device, service, object / property, written value and priority, result ACK / Error
   class:code / Reject / Abort; broadcasts that reach several devices are logged once). Filter by device, service

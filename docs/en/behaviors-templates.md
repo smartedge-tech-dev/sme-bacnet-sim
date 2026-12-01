@@ -47,6 +47,18 @@ Expressions are sandboxed Python expressions. Available names: the device's obje
 Objects that are **out of service** stop following their behavior, which is how you inject a fixed value or
 a fault. Writing a simulated input from the UI sets it out of service automatically.
 
+## Editing in the web UI
+
+Click the **Behavior** cell of a point (`—` when it has none) to open the behavior editor: pick a type (or
+*none*, the value then holds), fill in its parameters (empty fields use the default shown) and **Apply**. The form
+is built from `GET /api/behaviors`. **Advanced: YAML** edits the behavior mapping as text, for long expressions or
+keys the form does not show. The change applies at once, is kept in the config and marks it unsaved, so **Save**
+persists it (on a template device the override entry gets `behavior: {type: none}` when the behavior is removed).
+
+Switching keeps the present value: `random_walk`, `follow`, `ramp`, `counter` and `pulse` continue from it;
+`sine`, `random`, `expr` and `replay` are absolute and take their own value on the next tick. The same is
+available as `PUT /api/devices/{id}/objects/{type:instance}/behavior` ([HTTP API](http-api.md)).
+
 ## Templates
 
 `lighting`, `split_ac`, `ahu`, `power_meter`, `env_sensor`, `pv_inverter`, `custom` — see
