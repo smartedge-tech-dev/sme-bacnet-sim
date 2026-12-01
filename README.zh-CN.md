@@ -82,6 +82,8 @@ python -m venv .venv
 > 收不到 I-Am 广播，因此发现不了设备。请让两边使用同一端口，或设置 `network.mode: bbmd` 并把客户端作为 foreign device
 > 注册到模拟器（`<模拟器 IP>:47808`），I-Am 应答会转发给客户端。
 
+> 更多原因与解决办法（防火墙、网卡、Docker、端口占用、写入、COV）：[故障排查](https://smartedge-tech-dev.github.io/sme-bacnet-sim/zh/troubleshooting/)。*视图 → 请求日志…* 可查看模拟器收到的每条请求。
+
 ### 在 Web 界面设置网络
 
 *编辑 → BACnet 网络…*（或点击状态栏的 BACnet/IP 地址）可以修改网卡（按名称和地址/前缀列出，或选*自动检测*）、UDP 端口、
@@ -598,7 +600,9 @@ SME BACnetSim 可以读写 EDE 文件（B.I.G.-EU Engineering Data Exchange，�
 |---|---|---|
 | GET | `/api/version` | `{name, version, common_version}` |
 | GET | `/api/state` | 完整快照（`dirty`：运行中的配置有未保存的修改） |
-| WS | `/ws` | 快照 + 数值变化 + 日志事件 + 保存后的 `{"type": "dirty", "dirty": false}` |
+| WS | `/ws` | 快照 + 数值变化 + 日志事件 + 保存后的 `{"type": "dirty", "dirty": false}` + `{"type": "requests", ...}`（请求日志，每秒最多一次） |
+| GET | `/api/requests?since=0` | 请求日志：`seq` > `since` 的已接收 BACnet 请求（2000 条环形缓冲）以及 `total`、`rate60`（最近 60 秒）、`uptime`、`hints` |
+| DELETE | `/api/requests` | 清空请求日志 |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | 确认该对象报警的所有未确认转换 |

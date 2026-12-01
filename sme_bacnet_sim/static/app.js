@@ -6,6 +6,8 @@
 // ------------------------------------------------------------------ product config (single spot)
 
 const REPO_URL = "https://github.com/smartedge-tech-dev/sme-bacnet-sim";
+// Documentation site (mkdocs; ja / zh under /ja/, /zh/).
+const DOCS_URL = "https://smartedge-tech-dev.github.io/sme-bacnet-sim/";
 // Company website contact page (the site's default language, ja, is served at "/").
 const CONTACT_URL = "https://smartedge-tech.com/contact/";
 const PRODUCT = {
@@ -15,7 +17,7 @@ const PRODUCT = {
   year: 2026,
   links: {
     repo: REPO_URL,
-    docs: `${REPO_URL}#readme`,
+    docs: DOCS_URL,
     issues: `${REPO_URL}/issues/new`,
     license: `${REPO_URL}/blob/main/LICENSE`,
   },
@@ -115,6 +117,7 @@ function setSnapshot(snap) {
   if (snap.version) Shell.setVersion(snap.version);
   renderNet(snap.network);
   renderDirty();
+  if (snap.requests) setReqStats(snap.requests);
   if (snap.sim_hour != null) $("clock").textContent = hhmm(snap.sim_hour);
   renderSim(snap.simulation);
   $("log").innerHTML = "";
@@ -1083,6 +1086,7 @@ Shell.init({
     { id: "view", label: "common.menu.view", items: [
       { id: "view.log", label: "common.event_log.title", checked: true, onClick: toggleLog },
       { id: "view.alarms", label: "menu.view.alarms", onClick: openAlarms },
+      { id: "view.requests", label: "menu.view.requests", onClick: openRequests },
       { separator: true },
       Shell.themeItem(),
       Shell.langItem(),
@@ -1094,6 +1098,8 @@ Shell.init({
 Shell.setStatus(`
   <button type="button" class="st-alarm" id="alarmInd" hidden><span aria-hidden="true">⚠</span><span class="st-alarm-n">0</span></button>
   <span class="st-clock" id="clock" title="${esc(t("common.sim.time"))}">--:--</span>
+  <a class="st-hint" id="reqHint" target="_blank" rel="noopener" hidden>ⓘ ${esc(t("req.hint"))}</a>
+  <button type="button" class="st-req" id="reqInd" title="${esc(t("req.ind.title"))}">${esc(t("req.ind", { n: 0 }))}</button>
   <button type="button" class="st-dirty" id="dirtyInd" hidden>${esc(t("status.dirty"))}</button>
   <button type="button" class="st-run" id="runInd"><span class="st-run-lbl"></span></button>
   <button type="button" class="st-net" id="netinfo">${esc(t("common.backend.connecting"))}</button>
@@ -1126,6 +1132,133 @@ function renderNet(n) {
   $("netinfo").title = `${net}\n${t("netdlg.open")}`;
 }
 
+// ------------------------------------------------------------------ request log (incoming BACnet requests)
+// /ws pushes {"type": "requests", entries, skipped, total, rate60, uptime, hints} at most once a second (capped);
+// the dialog loads the full server ring buffer (GET /api/requests) when it opens.
+
+const REQ_MAX = 2000, REQ_ROWS = 500, REQ_IDLE_S = 180;
+const R = { entries: [], stats: { total: 0, rate60: 0, hints: [] }, t0: Date.now(), skipped: 0, paused: false };
+
+function setReqStats(st) {
+  R.stats = st;
+  R.t0 = Date.now() - (st.uptime || 0) * 1000;  // server uptime, independent of the browser clock
+  renderReqInd();
+}
+
+function onRequests(msg) {
+  for (const e of msg.entries) R.entries.push(e);
+  if (R.entries.length > REQ_MAX) R.entries.splice(0, R.entries.length - REQ_MAX);
+  R.skipped += msg.skipped || 0;
+  setReqStats(msg);
+  if ($("dlgReq")?.open && !R.paused) renderRequests();
+}
+
+const hintText = (h) => t(`req.hint.${h.code}`, h);
+
+function docsUrl(page) {
+  const l = (document.documentElement.lang || "en").slice(0, 2);
+  return DOCS_URL + (l === "ja" || l === "zh" ? `${l}/` : "") + page;
+}
+
+// Status: requests in the last 60 s; an info hint (link to Troubleshooting) when nothing has arrived a few minutes
+// after the start, or when something concrete is detected (Who-Is from another UDP port). No client is a normal state.
+function renderReqInd() {
+  const ind = $("reqInd"), hint = $("reqHint");
+  if (!ind) return;
+  const st = R.stats;
+  ind.textContent = t("req.ind", { n: st.rate60 || 0 });
+  const idle = !st.total && (Date.now() - R.t0) / 1000 > REQ_IDLE_S;
+  const hs = (st.hints || []).filter((h) => idle || h.code === "port");
+  hint.hidden = !idle && !hs.length;
+  hint.href = docsUrl("troubleshooting/");
+  hint.title = [idle ? t("req.hint.idle", { min: REQ_IDLE_S / 60 }) : "", ...hs.map(hintText)].filter(Boolean).join("\n");
+}
+
+async function openRequests() {
+  let dlg = $("dlgReq");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "dlgReq";
+    dlg.className = "dialog sh-dialog reqdlg";
+    const cols = ["t", "src", "dev", "svc", "obj", "prop", "val", "res"];
+    dlg.innerHTML = `<form method="dialog" class="dlgform"><h3>${esc(t("req.title"))}</h3>
+      <div class="reqbar">
+        <select id="reqDev" aria-label="${esc(t("req.col.dev"))}"></select>
+        <select id="reqSvc" aria-label="${esc(t("req.col.svc"))}"></select>
+        <input id="reqSrc" type="search" placeholder="${esc(t("req.filter.src"))}" aria-label="${esc(t("req.filter.src"))}">
+        <label><input type="checkbox" id="reqPause"> ${esc(t("req.pause"))}</label>
+        <button type="button" class="btn small" id="reqClear">${esc(t("req.clear"))}</button>
+        <button type="button" class="btn small" id="reqCsv">${esc(t("req.csv"))}</button>
+      </div>
+      <div class="reqnote" id="reqNote"></div>
+      <div class="reqwrap"><table class="reqtbl"><thead><tr>${cols.map((c) => `<th>${esc(t(`req.col.${c}`))}</th>`).join("")}</tr></thead>
+        <tbody id="reqBody"></tbody></table></div>
+      <div class="dlgbtns"><button class="btn" value="cancel">${esc(t("common.dlg.close"))}</button></div></form>`;
+    document.body.append(dlg);
+    $("reqDev").onchange = renderRequests;
+    $("reqSvc").onchange = renderRequests;
+    $("reqSrc").oninput = renderRequests;
+    $("reqPause").onchange = (e) => { R.paused = e.target.checked; renderRequests(); };
+    $("reqClear").onclick = async () => {
+      try { await api("DELETE", "/api/requests"); R.entries = []; R.skipped = 0; renderRequests(); } catch (e) { toast(e.message); }
+    };
+    $("reqCsv").onclick = exportRequests;
+  }
+  if (!dlg.open) dlg.showModal();
+  try {
+    const r = await api("GET", "/api/requests");
+    R.entries = r.entries; R.skipped = 0; setReqStats(r);
+  } catch (e) { toast(e.message); }
+  renderRequests();
+}
+
+const reqTime = (e) => new Date(e.t * 1000).toLocaleTimeString([], { hour12: false })
+  + `.${String(Math.floor((e.t % 1) * 1000)).padStart(3, "0")}`;
+const reqDev = (e) => (e.dev == null ? t("req.broadcast") : String(e.dev));
+
+function reqFiltered() {
+  const dev = $("reqDev")?.value || "", svc = $("reqSvc")?.value || "", src = ($("reqSrc")?.value || "").trim().toLowerCase();
+  return R.entries.filter((e) => (!dev || reqDev(e) === dev) && (!svc || e.svc === svc) && (!src || e.src.toLowerCase().includes(src)));
+}
+
+function fillSelect(sel, values, allLabel) {
+  const cur = sel.value, opts = [["", allLabel], ...[...values].sort().map((v) => [v, v])];
+  if (sel.options.length === opts.length && [...sel.options].every((o, i) => o.value === opts[i][0])) return;
+  sel.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  sel.value = values.has(cur) ? cur : "";
+}
+
+function renderRequests() {
+  if (!$("dlgReq") || R.paused) return;
+  fillSelect($("reqDev"), new Set(R.entries.map(reqDev)), t("req.filter.all_dev"));
+  fillSelect($("reqSvc"), new Set(R.entries.map((e) => e.svc)), t("req.filter.all_svc"));
+  const list = reqFiltered(), rows = [];
+  for (let i = list.length - 1; i >= 0 && rows.length < REQ_ROWS; i--) {  // newest first
+    const e = list[i], bad = e.res && e.res !== "ACK";
+    rows.push(`<tr class="${bad ? "bad" : ""}"><td>${esc(reqTime(e))}</td><td>${esc(e.src)}</td><td>${esc(reqDev(e))}</td>`
+      + `<td>${esc(e.svc)}</td><td>${esc(e.obj)}</td><td>${esc(e.prop)}</td>`
+      + `<td>${esc(e.val ?? "")}${e.prio ? ` @${e.prio}` : ""}</td><td>${esc(e.res)}</td></tr>`);
+  }
+  $("reqBody").innerHTML = rows.join("");
+  $("reqNote").textContent = t("req.note", { shown: rows.length, n: list.length, total: R.stats.total || 0 })
+    + (R.skipped ? " " + t("req.skipped", { n: R.skipped }) : "");
+}
+
+// CSV of the filtered entries (all of them, not only the rows shown); UTF-8 BOM so Excel opens it correctly.
+function exportRequests() {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["time", "source", "device", "service", "object", "property", "value", "priority", "result"].join(",")];
+  for (const e of reqFiltered()) {
+    lines.push([new Date(e.t * 1000).toISOString(), e.src, e.dev ?? "broadcast", e.svc, e.obj, e.prop, e.val, e.prio, e.res]
+      .map(q).join(","));
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
+  a.download = `bacnet-requests-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 function connect() {
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onopen = () => setConn(true);
@@ -1138,6 +1271,7 @@ function connect() {
     else if (msg.type === "network" && S.snap) {
       S.snap.network.foreign_device = msg.foreign_device; renderNet(S.snap.network);
     }
+    else if (msg.type === "requests") onRequests(msg);
     else if (msg.type === "dirty" && S.snap) { S.snap.dirty = msg.dirty; renderDirty(); }
     else if (msg.type === "sim" && S.snap) {
       S.snap.simulation.running = msg.running; S.snap.simulation.time_scale = msg.time_scale; renderSim(S.snap.simulation);
@@ -1147,6 +1281,8 @@ function connect() {
 
 $("runInd").onclick = toggleRun;
 $("dirtyInd").onclick = saveConfig;
+$("reqInd").onclick = openRequests;
+setInterval(renderReqInd, 15000);  // the "nothing received yet" hint appears after a few minutes
 // Closing / reloading the page with unsaved configuration changes asks first (the browser shows its own text).
 window.addEventListener("beforeunload", (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } });
 $("alarmInd").onclick = openAlarms;

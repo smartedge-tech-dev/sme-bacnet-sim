@@ -92,6 +92,8 @@ then *Who-Is*.
 > port on both sides, or set `network.mode: bbmd` and register the client as a foreign device with the simulator
 > (`<simulator ip>:47808`); the I-Am replies are then forwarded to the client.
 
+> More causes and fixes (firewall, network adapter, Docker, port in use, writes, COV): [Troubleshooting](https://smartedge-tech-dev.github.io/sme-bacnet-sim/troubleshooting/). *View → Request log…* shows every request the simulator receives.
+
 ### Network settings in the web UI
 
 *Edit → BACnet network…* (or a click on the BACnet/IP address in the status bar) changes the network adapter
@@ -791,7 +793,9 @@ offline. Full reference: `docs/en/cloning.md`.
 |---|---|---|
 | GET | `/api/version` | `{name, version, common_version}` |
 | GET | `/api/state` | full snapshot (`dirty`: the running config has unsaved changes) |
-| WS | `/ws` | snapshot + value changes + log events + `{"type": "dirty", "dirty": false}` after Save |
+| WS | `/ws` | snapshot + value changes + log events + `{"type": "dirty", "dirty": false}` after Save + `{"type": "requests", ...}` (request log, at most once a second) |
+| GET | `/api/requests?since=0` | request log: received BACnet requests with `seq` > `since` (ring buffer of 2000) plus `total`, `rate60` (last 60 s), `uptime`, `hints` |
+| DELETE | `/api/requests` | clear the request log |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | acknowledge all unacknowledged transitions of the object's alarm |

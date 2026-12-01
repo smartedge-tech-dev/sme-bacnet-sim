@@ -76,6 +76,7 @@ nav:
   - Getting started:
       - quick-start.md
       - foreign-device.md
+      - troubleshooting.md
   - Configuration:
       - configuration.md
       - objects.md

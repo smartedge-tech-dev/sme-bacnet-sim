@@ -4,7 +4,9 @@
 |---|---|---|
 | GET | `/api/version` | `{name, version, common_version}` |
 | GET | `/api/state` | 完整快照（`dirty`：运行中的配置有未保存的修改） |
-| WS | `/ws` | 快照 + 数值变化 + 日志事件 + 保存后的 `{"type": "dirty", "dirty": false}` |
+| WS | `/ws` | 快照 + 数值变化 + 日志事件 + 保存后的 `{"type": "dirty", "dirty": false}` + `{"type": "requests", ...}`（请求日志，每秒最多一次） |
+| GET | `/api/requests?since=0` | 请求日志：`seq` > `since` 的已接收 BACnet 请求（2000 条环形缓冲）以及 `total`、`rate60`（最近 60 秒）、`uptime`、`hints` |
+| DELETE | `/api/requests` | 清空请求日志 |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | 确认该对象报警的所有未确认转换 |

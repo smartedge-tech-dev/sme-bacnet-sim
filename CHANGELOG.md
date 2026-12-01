@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   unchanged (it passes `-c configs/demo-building.yaml`).
 
 ### Added
+- BACnet request log (#21): *View → Request log…* lists every request the simulator receives (source with SNET/SADR
+  when routed, target device, service, object / property, written value and priority, result ACK / Error
+  class:code / Reject / Abort; broadcasts that reach several devices are logged once). Filter by device, service
+  and source, pause, clear, export the filtered entries as CSV. Ring buffer of 2000 on the server
+  (`GET /api/requests?since=`, `DELETE /api/requests`); `/ws` pushes `{"type": "requests", ...}` at most once a
+  second with at most 100 entries, so a client polling hundreds of points per second does not flood the UI. The
+  snapshot has `requests` (`total`, `rate60`, `uptime`, `hints`).
+- Status bar: requests received in the last 60 s (click opens the request log), and an info link to the new
+  Troubleshooting page when no request has arrived 3 minutes after the start, with concrete causes where they
+  can be detected (bound to loopback / 0.0.0.0, Docker bridge network, Who-Is from a UDP port other than the
+  simulator's).
+- Troubleshooting page (en / ja / zh): devices not found, different subnets, port in use, writes without effect,
+  missing COV notifications; linked from the quick start and the README. *Help → Documentation* opens the
+  documentation site.
 - Unsaved-changes indicator (#20): the snapshot has `dirty` (the running config differs from the config file);
   the header shows an *Unsaved* marker (click to save), *Save configuration* is enabled only then, and closing or
   reloading the page with unsaved changes asks first. Only configuration changes count (device / object add,

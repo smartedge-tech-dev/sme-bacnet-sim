@@ -39,6 +39,8 @@ then *Who-Is*.
 > port on both sides, or set `network.mode: bbmd` and register the client as a foreign device with the simulator
 > (`<simulator ip>:47808`); the I-Am replies are then forwarded to the client.
 
+> More causes and fixes (firewall, network adapter, Docker, port in use, writes, COV): [Troubleshooting](troubleshooting.md). *View → Request log…* shows every request the simulator receives.
+
 ## Network settings in the web UI
 
 *Edit → BACnet network…* (or a click on the BACnet/IP address in the status bar) changes the network adapter
