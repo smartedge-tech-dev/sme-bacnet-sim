@@ -66,7 +66,7 @@ Open http://127.0.0.1:8080/ . Options:
 | Option | Meaning |
 |---|---|
 | `-c, --config FILE` | YAML/JSON config (defaults to `configs/demo-building.yaml`; Windows exe: `~/.sme-bacnet-sim/config.yaml`, created from the demo config on the first run, so web UI edits are kept) |
-| `--ip 192.168.1.10/24` | NIC address for BACnet/IP (default: auto-detect, /24) |
+| `--ip 192.168.1.10/24` | NIC address for BACnet/IP (default: auto-detect, with the interface's prefix length; /24 if it cannot be found) |
 | `--bacnet-port 47808` | BACnet/IP UDP port |
 | `--foreign-bbmd 192.168.2.1[:47808]` | Register as a foreign device with this BBMD (overrides config) |
 | `--foreign-ttl 300` | Foreign device Time-to-Live in seconds (overrides config) |
@@ -150,7 +150,7 @@ devices:
 
 | Key | Notes |
 |---|---|
-| `type` | `ai ao av bi bo bv msi mso msv acc pc loop file prog tl sch cal nc ee` (or full names such as `analog-input`, `trend-log`, `schedule`, `calendar`, `notification-class`, `event-enrollment`) |
+| `type` | `ai ao av bi bo bv msi mso msv acc pc loop file prog tl sch cal nc ee lsp lsz` (or full names such as `analog-input`, `trend-log`, `schedule`, `calendar`, `notification-class`, `event-enrollment`, `life-safety-point`, `life-safety-zone`) |
 | `instance` | optional; auto-numbered per type |
 | `name`, `description` | `name` is also the variable name in expressions |
 | `units` | BACnet engineering units, e.g. `degrees-celsius`, `kilowatts`, `percent` |
@@ -168,6 +168,7 @@ devices:
 | `controlled_object`, `manipulated_object`, `setpoint`, `setpoint_object`, `proportional_constant`, `integral_constant`, `derivative_constant`, `bias`, `action`, `update_interval` | loops only (below) |
 | `file_type`, `access`, `content`, `path`, `read_only`, `program_state`, `instance_of`, `program_location` | files and programs only (below) |
 | `monitored_object`, `event_type`, `event_parameters`, `notification_class`, `event_enable`, `notify_type`, `time_delay`, `time_delay_normal` | event enrollments only (below) |
+| `mode`, `accepted_modes`, `operation_expected`, `silenced`, `zone_members` | life safety points / zones only, see [Life safety](https://smartedge-tech-dev.github.io/sme-bacnet-sim/life-safety/) (`zone_members`: zones only) |
 
 #### Accumulators, pulse converters and loops
 
@@ -536,7 +537,7 @@ side, so the simulator implements them in `sme_bacnet_sim/engine.py` / `sme_bacn
   per-unit default (0.1 for °C / kW / kWh / A, 0.5 for % / %RH / V / m³/h, 1 for W / Pa, 5 for ppm / lx / W/m²,
   0.01 Hz; see `_UNIT_COV` in `sme_bacnet_sim/engine.py`), else `0`; points without a behavior keep `0` (= any change).
   Set `cov_increment` explicitly to override.
-- **SubscribeCOV** (confirmed / unconfirmed, with lifetime) on all value objects: a notification on a
+- **SubscribeCOV** (confirmed / unconfirmed, with lifetime) on all value objects except the Accumulator (SubscribeCOVProperty only, see [Accumulators](https://smartedge-tech-dev.github.io/sme-bacnet-sim/accumulators-loops/)): a notification on a
   presentValue change of at least `covIncrement` (analog), whether it comes from a behavior, a BACnet write or the UI, and on any status-flags change
   (alarm, fault, out-of-service). **SubscribeCOVProperty** on any property, with the client's COV increment
   (default: the object's `covIncrement` for present-value); the notification carries the property and the
@@ -549,10 +550,11 @@ side, so the simulator implements them in `sme_bacnet_sim/engine.py` / `sme_bacn
   if the object comes from a template its name is added to the device's `removed` list, which template
   expansion skips (remove the name from `removed` to get the template object back; creating an object with
   that name also drops it from `removed`). Not deletable (`object` / `object-deletion-not-permitted`): the
-  device object, network ports, trend logs, schedules, calendars, notification classes, and value objects
-  logged by a trend log or written by a schedule. Errors on create use CreateObject-Error with the failing
+  device object, network ports, trend logs, schedules, calendars, notification classes, files, programs, event
+  enrollments, life safety points / zones, and value objects logged by a trend log, written by a schedule,
+  referenced by a pulse converter or loop, or monitored by an event enrollment. Errors on create use CreateObject-Error with the failing
   element number (`dynamic-creation-not-supported`, `object-identifier-already-exists`, `duplicate-name`,
-  `write-access-denied` for other properties, `invalid-data-type`).
+  `write-access-denied` for other properties, `invalid-data-type`, `value-out-of-range`).
 - **TimeSynchronization / UTCTimeSynchronization** (to a device, or to the router / broadcast): moves the
   simulated clock so that it shows the received time (UTC is converted with the host's time zone); the
   elapsed simulated time keeps running, schedules are re-evaluated at once and trend logs continue on the new
@@ -789,7 +791,7 @@ offline. Full reference: `docs/en/cloning.md`.
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}` (or `disable` / `disable-initiation`) |
 | POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}` (all optional; naive time = local) |
 | GET/PUT | `/api/config` | whole config (PUT accepts YAML or JSON text) |
-| POST | `/api/config/save` | write the running config to the `-c` file (400 if started without `-c`); returns `{ok, path}` |
+| POST | `/api/config/save` | write the running config to the `-c` file (without `-c`: the default config file, see Quick start; 400 if there is none); returns `{ok, path}` |
 | GET/PUT | `/api/network` | network settings + local IPv4 interfaces (`{network, bind, config_path, interfaces}`); PUT `{ip, port, network_number, virtual_network, mode, router, foreign_device}` validates, rebinds and writes the `network:` section back → `{ok, bind, saved, save_error}` |
 | POST | `/api/config/import` | multipart upload: one YAML / JSON / Excel (`.xlsx`) file, or EDE CSV files / zip (field `file`, repeatable) |
 | GET | `/api/config/export?format=yaml\|json\|ede` | download (`ede` = zip of main + state-text CSV; Excel: `GET /api/config/xlsx`) |
@@ -798,7 +800,7 @@ offline. Full reference: `docs/en/cloning.md`.
 | GET | `/api/templates` | template catalog |
 | POST | `/api/templates/reload` | reload user templates; returns `{dir, loaded, errors, templates}` |
 | POST | `/api/templates/from-device/{id}` | `{"name": "my-ahu", "title": ..., "description": ..., "overwrite": false}` saves the device as a user template; returns `{ok, name, path}` (409 if it exists) |
-| POST/PUT/DELETE | `/api/devices`, `/api/devices/{id}/config` | add / edit / delete device; POST `/api/devices` without `device_id` takes the first free ID from 1001 and returns `{ok, name, device}` (409 if the ID exists); `GET /api/devices/{id}/config` returns the device as YAML |
+| POST/PUT/DELETE | `/api/devices`, `/api/devices/{id}/config`, `/api/devices/{id}` | add (POST `/api/devices`) / edit (PUT `/api/devices/{id}/config`) / delete (DELETE `/api/devices/{id}`) device; POST `/api/devices` without `device_id` takes the first free ID from 1001 and returns `{ok, name, device}` (409 if the ID exists); `GET /api/devices/{id}/config` returns the device as YAML |
 | POST | `/api/devices/{id}/duplicate` | copy of the device (optional `{"device_id"}`, else next free ID; name `Name (copy)`); returns `{ok, name, device}` (`name` = new device ID, `device` = the copy) |
 | GET | `/api/devices/{id}/objects/config?keys=analog-value:1,...` | object configs (template objects expanded) for copying |
 | POST | `/api/devices/{id}/objects/paste` | `{"objects": [object config, ...]}` → `{"pasted": [{name, key}], "rejected": [{name, reason}]}` |

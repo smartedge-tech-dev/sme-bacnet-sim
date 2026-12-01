@@ -2,7 +2,7 @@
 
 | Key | Notes |
 |---|---|
-| `type` | `ai ao av bi bo bv msi mso msv acc pc loop file prog tl sch cal nc ee` (or full names such as `analog-input`, `trend-log`, `schedule`, `calendar`, `notification-class`, `event-enrollment`) |
+| `type` | `ai ao av bi bo bv msi mso msv acc pc loop file prog tl sch cal nc ee lsp lsz` (or full names such as `analog-input`, `trend-log`, `schedule`, `calendar`, `notification-class`, `event-enrollment`, `life-safety-point`, `life-safety-zone`) |
 | `instance` | optional; auto-numbered per type |
 | `name`, `description` | `name` is also the variable name in expressions |
 | `units` | BACnet engineering units, e.g. `degrees-celsius`, `kilowatts`, `percent` |
@@ -20,5 +20,6 @@
 | `controlled_object`, `manipulated_object`, `setpoint`, `setpoint_object`, `proportional_constant`, `integral_constant`, `derivative_constant`, `bias`, `action`, `update_interval` | loops only (below) |
 | `file_type`, `access`, `content`, `path`, `read_only`, `program_state`, `instance_of`, `program_location` | files and programs only (below) |
 | `monitored_object`, `event_type`, `event_parameters`, `notification_class`, `event_enable`, `notify_type`, `time_delay`, `time_delay_normal` | event enrollments only (below) |
+| `mode`, `accepted_modes`, `operation_expected`, `silenced`, `zone_members` | life safety points / zones only, see [Life safety](life-safety.md) (`zone_members`: zones only) |
 
 ![A device built from scratch in YAML (expression and follow behaviors)](../assets/screenshots/en/custom-device.png)

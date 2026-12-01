@@ -8,7 +8,7 @@
   単位ごとのデフォルト（°C / kW / kWh / A は 0.1、% / %RH / V / m³/h は 0.5、W / Pa は 1、ppm / lx / W/m² は 5、
   Hz は 0.01。`sme_bacnet_sim/engine.py` の `_UNIT_COV` を参照）、それもなければ `0` になります。behavior のないポイントは `0`（= 任意の変化）のままです。
   上書きするには `cov_increment` を明示的に設定してください。
-- **SubscribeCOV**（confirmed / unconfirmed、lifetime 付き）をすべての値オブジェクトで: presentValue が
+- **SubscribeCOV**（confirmed / unconfirmed、lifetime 付き）を Accumulator 以外のすべての値オブジェクトで（Accumulator は SubscribeCOVProperty のみ、[Accumulator](accumulators-loops.md) を参照）: presentValue が
   `covIncrement`（アナログ）以上変化したときに通知されます（behavior、BACnet 書き込み、UI のいずれによる変化でも）。また status flags
   （alarm、fault、out-of-service）が変化したときにも通知されます。**SubscribeCOVProperty** は任意のプロパティに対して、クライアントの COV increment
   （デフォルト: present-value ではオブジェクトの `covIncrement`）で動作し、通知にはプロパティと
@@ -21,10 +21,11 @@
   オブジェクトがテンプレート由来の場合、その名前はデバイスの `removed` リストに追加され、テンプレート展開時にスキップされます
   （テンプレートのオブジェクトを戻すには `removed` から名前を削除します。同名のオブジェクトを作成した場合も
   `removed` から外れます）。削除できないもの（`object` / `object-deletion-not-permitted`）:
-  Device オブジェクト、Network Port、Trend Log、Schedule、Calendar、Notification Class、および
-  Trend Log にログ記録されている、または Schedule から書き込まれている値オブジェクト。作成時のエラーは、失敗した
+  Device オブジェクト、Network Port、Trend Log、Schedule、Calendar、Notification Class、File、Program、
+  Event Enrollment、Life Safety Point / Zone、および Trend Log にログ記録されている、Schedule から書き込まれている、
+  Pulse Converter / Loop から参照されている、または Event Enrollment で監視されている値オブジェクト。作成時のエラーは、失敗した
   要素番号付きの CreateObject-Error を使用します（`dynamic-creation-not-supported`、`object-identifier-already-exists`、`duplicate-name`、
-  その他のプロパティには `write-access-denied`、`invalid-data-type`）。
+  その他のプロパティには `write-access-denied`、`invalid-data-type`、`value-out-of-range`）。
 - **TimeSynchronization / UTCTimeSynchronization**（デバイス宛て、またはルータ / ブロードキャスト宛て）: シミュレーション時計を
   受信した時刻を示すように移動します（UTC はホストのタイムゾーンで変換されます）。経過したシミュレーション時間は進み続け、Schedule は即座に再評価され、
   Trend Log は新しい時計で継続します。*シミュレーション → PC の時計に合わせる*（または `POST /api/simulation {"set_time": ...}`）は、UI から同じ操作を行います。

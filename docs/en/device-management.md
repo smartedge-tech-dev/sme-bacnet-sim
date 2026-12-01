@@ -8,7 +8,7 @@ side, so the simulator implements them in `sme_bacnet_sim/engine.py` / `sme_bacn
   per-unit default (0.1 for °C / kW / kWh / A, 0.5 for % / %RH / V / m³/h, 1 for W / Pa, 5 for ppm / lx / W/m²,
   0.01 Hz; see `_UNIT_COV` in `sme_bacnet_sim/engine.py`), else `0`; points without a behavior keep `0` (= any change).
   Set `cov_increment` explicitly to override.
-- **SubscribeCOV** (confirmed / unconfirmed, with lifetime) on all value objects: a notification on a
+- **SubscribeCOV** (confirmed / unconfirmed, with lifetime) on all value objects except the Accumulator (SubscribeCOVProperty only, see [Accumulators](accumulators-loops.md)): a notification on a
   presentValue change of at least `covIncrement` (analog), whether it comes from a behavior, a BACnet write or the UI, and on any status-flags change
   (alarm, fault, out-of-service). **SubscribeCOVProperty** on any property, with the client's COV increment
   (default: the object's `covIncrement` for present-value); the notification carries the property and the
@@ -21,10 +21,11 @@ side, so the simulator implements them in `sme_bacnet_sim/engine.py` / `sme_bacn
   if the object comes from a template its name is added to the device's `removed` list, which template
   expansion skips (remove the name from `removed` to get the template object back; creating an object with
   that name also drops it from `removed`). Not deletable (`object` / `object-deletion-not-permitted`): the
-  device object, network ports, trend logs, schedules, calendars, notification classes, and value objects
-  logged by a trend log or written by a schedule. Errors on create use CreateObject-Error with the failing
+  device object, network ports, trend logs, schedules, calendars, notification classes, files, programs, event
+  enrollments, life safety points / zones, and value objects logged by a trend log, written by a schedule,
+  referenced by a pulse converter or loop, or monitored by an event enrollment. Errors on create use CreateObject-Error with the failing
   element number (`dynamic-creation-not-supported`, `object-identifier-already-exists`, `duplicate-name`,
-  `write-access-denied` for other properties, `invalid-data-type`).
+  `write-access-denied` for other properties, `invalid-data-type`, `value-out-of-range`).
 - **TimeSynchronization / UTCTimeSynchronization** (to a device, or to the router / broadcast): moves the
   simulated clock so that it shows the received time (UTC is converted with the host's time zone); the
   elapsed simulated time keeps running, schedules are re-evaluated at once and trend logs continue on the new
