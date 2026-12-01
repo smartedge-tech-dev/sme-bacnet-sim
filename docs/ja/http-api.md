@@ -9,6 +9,8 @@
 | DELETE | `/api/requests` | リクエストログをクリア |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
+| PUT | `/api/devices/{id}/objects/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` または `{"yaml": "type: ramp\ntarget: SetPoint"}`。`null` / `{"type": "none"}` で解除。即時反映され、設定に保持されます（未保存の変更） |
+| GET | `/api/behaviors` | behavior の種類とパラメータ（`name`、`kind`、`default`、`required`） |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | オブジェクトのアラームの未確認遷移をすべて acknowledge |
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}`（または `disable` / `disable-initiation`） |
 | POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（すべて任意。タイムゾーンなしの時刻 = ローカル） |

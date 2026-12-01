@@ -15,12 +15,14 @@ import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
+import yaml
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ValidationError
 from sme_sim_common.web import make_base_app
 
 from . import __version__
+from .behaviors import BEHAVIOR_SCHEMA
 from .clipboard import duplicate_hook, paste_objects
 from .config import DeviceConfig, SimConfig, dump_yaml, parse_text
 from .ede import export_ede_zip, import_ede_files
@@ -35,6 +37,11 @@ STATIC = Path(__file__).parent / "static"
 class WriteReq(BaseModel):
     value: Any
     priority: Optional[int] = None
+
+
+class BehaviorReq(BaseModel):
+    behavior: Optional[Dict[str, Any]] = None  # None / {"type": "none"} = no behavior
+    yaml: Optional[str] = None  # alternative: the behavior mapping as YAML text (the editor's advanced mode)
 
 
 class RelinquishReq(BaseModel):
@@ -197,6 +204,29 @@ def bacnet_router(engine: Engine) -> APIRouter:
         except KeyError as e:
             raise HTTPException(404, str(e))
         return {"ok": True}
+
+    @r.get("/api/behaviors")
+    async def behaviors():
+        """Behavior types and their parameters (drives the web UI behavior editor)."""
+        return BEHAVIOR_SCHEMA
+
+    @r.put("/api/devices/{device_id}/objects/{key}/behavior")
+    async def put_behavior(device_id: int, key: str, req: BehaviorReq):
+        """Replace an object's behavior at run time; kept in the config (Save persists it)."""
+        spec = req.behavior
+        if req.yaml is not None:
+            try:
+                spec = yaml.safe_load(req.yaml) if req.yaml.strip() else None
+            except yaml.YAMLError as e:
+                raise HTTPException(400, f"YAML: {e}")
+        async with engine._lock:
+            try:
+                engine.set_behavior(device_id, key, spec)
+            except KeyError as e:
+                raise HTTPException(404, str(e))
+            except Exception as e:
+                raise _bad(e)
+        return {"ok": True, "behavior": engine.point(device_id, key).cfg.behavior}
 
     @r.get("/api/devices/{device_id}/objects/{key}/properties")
     async def get_properties(device_id: int, key: str):

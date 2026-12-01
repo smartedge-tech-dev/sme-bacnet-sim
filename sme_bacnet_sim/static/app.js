@@ -566,7 +566,9 @@ function renderRowInner(d, o) {
   const tr = document.createElement("tr");
   tr.id = `row-${d.device_id}-${o.k}`;
   if (S.trend && S.trend.d === d.device_id && S.trend.k === o.k) tr.className = "sel";
-  const beh = o.behavior ? `<span title="${esc(JSON.stringify(o.behavior_spec))}">${esc(o.behavior)}</span><span class="rp"></span>` : "";
+  const beh = o.behavior && o.behavior !== "none"
+    ? `<span title="${esc(JSON.stringify(o.behavior_spec))}">${esc(o.behavior)}</span><span class="rp"></span>`
+    : '<span class="behnone">—</span>';
   tr.innerHTML = `
     <td class="nm">${esc(o.name)}${o.alarm ? '<span class="abox"></span>' : ""}${o.description ? `<small>${esc(o.description)}</small>` : ""}</td>
     <td class="obj">${SHORT[o.type]}:${o.instance}</td>
@@ -577,6 +579,10 @@ function renderRowInner(d, o) {
     <td class="beh">${beh} <span class="errmark"></span></td>
     <td class="cmd"></td>`;
   tr.onclick = (e) => { if (!e.target.closest("input,select,button")) openTrend(d.device_id, o); };
+  const bc = tr.querySelector("td.beh");
+  bc.classList.add("editable");
+  bc.title = t("beh.edit.title");
+  bc.onclick = (e) => { e.stopPropagation(); openBehavior(d, o); };
   tr.querySelector(".oos").onchange = (e) =>
     api("POST", `/api/devices/${d.device_id}/objects/${o.k}/oos`, { out_of_service: e.target.checked }).catch((er) => toast(er.message));
   buildCommand(tr.querySelector(".cmd"), d, o);
@@ -805,6 +811,95 @@ function yamlDialog(title, text, onApply) {
     catch (e) { $("yamlErr").textContent = e.message; }
   };
   $("dlgYaml").showModal();
+}
+
+// Behavior editor: the type list and parameter form come from GET /api/behaviors (sme_bacnet_sim.behaviors).
+let behSchema = null;
+
+// A flat behavior mapping as YAML: JSON scalars are valid YAML, so no YAML library is needed.
+function behaviorYaml(spec) {
+  return Object.entries(spec || {}).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n");
+}
+
+function behaviorForm(type, spec) {
+  const box = $("behParams");
+  box.innerHTML = "";
+  const def = behSchema.find((s) => s.type === type);
+  if (!def) return;
+  for (const p of def.params) {
+    const lab = document.createElement("label");
+    lab.textContent = p.required ? `${p.name} *` : p.name;
+    let el;
+    if (p.kind === "bool") {
+      el = document.createElement("input"); el.type = "checkbox"; el.checked = Boolean(spec[p.name] ?? p.default);
+    } else if (p.kind === "choice") {
+      el = document.createElement("select"); p.choices.forEach((c) => el.add(new Option(c, c)));
+      el.value = spec[p.name] ?? p.default;
+    } else {
+      el = document.createElement("input");
+      el.type = p.kind === "number" ? "number" : "text";
+      if (p.kind === "number") el.step = "any";
+      el.value = spec[p.name] ?? "";
+      el.placeholder = p.default ?? (p.kind === "expr" ? t("beh.expr.ph") : "");
+    }
+    el.dataset.param = p.name; el.dataset.kind = p.kind;
+    lab.append(el);
+    box.append(lab);
+  }
+}
+
+// Form -> behavior mapping; empty fields are left out (the sme-sim-common default applies).
+function behaviorCollect() {
+  const type = $("behType").value;
+  if (type === "none") return null;
+  const spec = { type };
+  $("behParams").querySelectorAll("[data-param]").forEach((el) => {
+    const k = el.dataset.param;
+    if (el.dataset.kind === "bool") { if (el.checked) spec[k] = true; return; }
+    const v = el.value.trim();
+    if (v === "") return;
+    spec[k] = el.dataset.kind !== "choice" && !isNaN(Number(v)) ? Number(v) : v;
+  });
+  return spec;
+}
+
+function behaviorAdvanced(on) {
+  $("behAdv").checked = on;
+  if (on) $("behYaml").value = behaviorYaml(behaviorCollect());
+  $("behYaml").hidden = !on;
+  $("behParams").hidden = on;
+  $("behType").disabled = on;
+}
+
+async function openBehavior(d, o) {
+  try { behSchema = behSchema || await api("GET", "/api/behaviors"); } catch (e) { toast(e.message); return; }
+  const spec = o.behavior_spec || {};
+  const known = behSchema.find((s) => s.type === spec.type);
+  const sel = $("behType");
+  sel.innerHTML = "";
+  sel.add(new Option(t("beh.none"), "none"));
+  behSchema.forEach((s) => sel.add(new Option(s.type, s.type)));
+  sel.value = known ? spec.type : "none";
+  sel.onchange = () => behaviorForm(sel.value, sel.value === spec.type ? spec : {});
+  behaviorForm(sel.value, spec);
+  $("behTitle").textContent = t("beh.title", { object: o.name });
+  $("behErr").textContent = "";
+  // Keys the form does not know (or an unknown type) open in YAML mode so nothing is lost.
+  const extra = known && Object.keys(spec).some((k) => k !== "type" && !known.params.some((p) => p.name === k));
+  const adv = Boolean(extra || (spec.type && !known && spec.type !== "none"));
+  behaviorAdvanced(adv);
+  if (adv) $("behYaml").value = behaviorYaml(spec);
+  $("behAdv").onchange = (e) => behaviorAdvanced(e.target.checked);
+  $("behApply").onclick = async (ev) => {
+    ev.preventDefault();
+    const body = $("behAdv").checked ? { yaml: $("behYaml").value } : { behavior: behaviorCollect() };
+    try {
+      await api("PUT", `/api/devices/${d.device_id}/objects/${o.k}/behavior`, body);
+      $("dlgBeh").close();
+      setSnapshot(await api("GET", "/api/state"));
+    } catch (e) { $("behErr").textContent = e.message; }
+  };
+  $("dlgBeh").showModal();
 }
 
 async function editDevice(id) {

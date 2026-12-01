@@ -798,6 +798,8 @@ offline. Full reference: `docs/en/cloning.md`.
 | DELETE | `/api/requests` | clear the request log |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
+| PUT | `/api/devices/{id}/objects/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` or `{"yaml": "type: ramp\ntarget: SetPoint"}`; `null` / `{"type": "none"}` removes it. Applies at once and is kept in the config (unsaved change) |
+| GET | `/api/behaviors` | behavior types and their parameters (`name`, `kind`, `default`, `required`) |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | acknowledge all unacknowledged transitions of the object's alarm |
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}` (or `disable` / `disable-initiation`) |
 | POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}` (all optional; naive time = local) |

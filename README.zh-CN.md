@@ -605,6 +605,8 @@ SME BACnetSim 可以读写 EDE 文件（B.I.G.-EU Engineering Data Exchange，�
 | DELETE | `/api/requests` | 清空请求日志 |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
+| PUT | `/api/devices/{id}/objects/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` 或 `{"yaml": "type: ramp\ntarget: SetPoint"}`；`null` / `{"type": "none"}` 表示去掉。立即生效并保存在配置中（计入未保存修改） |
+| GET | `/api/behaviors` | behavior 类型及其参数（`name`、`kind`、`default`、`required`） |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | 确认该对象报警的所有未确认转换 |
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}`（或 `disable` / `disable-initiation`） |
 | POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（均可选；不带时区的时间 = 本地时间） |
