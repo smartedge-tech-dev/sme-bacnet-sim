@@ -10,16 +10,22 @@ description: 免费开源的 BACnet/IP 设备模拟器（BACnet 仿真软件）�
 
 ![点位实时值与趋势图](../assets/screenshots/zh/live.gif)
 
-- **一个端口承载多台设备。** 内置的 BACnet 路由器独占 UDP 47808；所有模拟设备都位于它背后的虚拟网络上（默认网络号 100），因此客户端只需一次 Who-Is 即可发现全部设备。
-- **行为逼真。** 空调开启时室温会跟随设定值，电能随功率积分，照明会上报反馈和功率，光伏出力遵循日照曲线并受限发（curtailment）上限约束。
-- **真实的 BACnet 语义。** 具有 16 级优先级数组和 relinquish 的可命令输出、out-of-service 覆盖、COV 增量，以及 Device / Network Port 对象。
-- **可配置。** 可导入 / 导出 YAML 或 JSON，在浏览器中以 YAML 形式编辑任意设备，从模板添加设备，或保存回配置文件。
-- **实时 UI。** 数值通过 WebSocket 推送，每个点位都有趋势图，并有记录 BACnet 与 UI 写入的事件日志。
-- **英语、日语和简体中文。** UI 跟随浏览器语言；可在 视图 → 语言 中切换。
-
 基于 [bacpypes3](https://github.com/JoelBender/BACpypes3)（asyncio BACnet 协议栈，支持 BACnet/IP、IPv6 和 BACnet/SC）和 FastAPI 构建。无需前端构建步骤。
 
 SME BACnetSim 免费且采用 MIT 许可证，由 [smart-edge (智届科技)](https://smartedge-tech.com) 开发——可提供定制开发，详见 [商业支持与定制开发](commercial-support.md)。
+
+## 功能特性
+
+- **BACnet/IP 服务器 + 内置路由器** — 一个 UDP 端口承载多台设备，一次 Who-Is 即可全部发现；跨子网用 BBMD / Foreign Device 注册 ([详情](foreign-device.md))
+- **可命令的点位** — Analog / Binary / Multi-state 的 Input、Output、Value，支持 16 级优先级数组、relinquish、out-of-service 和 COV ([详情](objects.md))
+- **丰富的对象类型** — Accumulator、Pulse Converter、Loop、File、Program、Trend Log、Schedule、Calendar、Life Safety Point / Zone ([详情](objects.md))
+- **报警与事件** — intrinsic / algorithmic reporting、Notification Class、确认、Alarm / Event / Enrollment Summary ([详情](alarms.md))
+- **设备管理服务** — SubscribeCOV(Property)、WritePropertyMultiple、Create / DeleteObject、ReadRange、文件访问、DeviceCommunicationControl、ReinitializeDevice、时间同步、TextMessage、PrivateTransfer ([详情](device-management.md))
+- **逼真的行为** — sine、random walk、表达式、一阶滞后、累计、脉冲和 CSV 回放，由可加速的模拟时钟驱动 ([详情](behaviors-templates.md))
+- **实时 Web UI** — 数值经 WebSocket 推送、趋势图、属性面板、报警列表、事件日志、无需重启即可生效的网络设置；English / 日本語 / 简体中文，浅色 / 深色主题 ([详情](quick-start.md))
+- **复现真实现场** — YAML / JSON 配置、设备模板、EDE 与 Excel 点表导入 / 导出、只读克隆真实设备、录制数值用于回放 ([详情](cloning.md))
+- **便于自动化** — HTTP + WebSocket API，`sme-bacnet-sim validate` 检查配置文件 ([详情](http-api.md))
+- **随处运行** — Windows exe、Python 3.11+（Windows / Linux）、多架构 Docker 镜像（amd64、arm64、arm/v7）及离线镜像包 ([详情](quick-start.md))
 
 ## 典型用途
 
