@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
 ### Fixed
 - A CreateObject / DeleteObject from a BACnet client now marks the config unsaved, like an edit in the web UI, so
   Save persists it (before: the config was changed but the unsaved marker stayed off) (#25).
