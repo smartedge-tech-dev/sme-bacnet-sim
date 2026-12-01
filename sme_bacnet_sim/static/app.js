@@ -1243,7 +1243,7 @@ async function importFiles(e) {
     }
   } catch (er) {
     const errs = er.errors || [];
-    toast(t("import.fail", { msg: er.message }));
+    toast(t("import.fail", { msg: errs.length ? (er.summary || t("importres.failed", { n: errs.length })) : er.message }));
     showImportResult(errs.length ? t("importres.failed", { n: errs.length }) : t("importres.failed1"),
       errs.length ? errs : [er.summary || er.message], files[0].name, true);
   }
