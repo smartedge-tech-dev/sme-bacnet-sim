@@ -17,23 +17,24 @@ for Windows, Linux and Docker. Simulate lighting controllers, air conditioners, 
 power meters, sensors, PV inverters — or any device you describe in YAML — and watch their values change
 in the browser while a real BACnet client (Yabe, Niagara, your own EMS…) reads and commands them.
 
-- **Many devices on one port.** A built-in BACnet router owns UDP 47808; every simulated device sits on a
-  virtual network behind it (default network 100), so clients discover them all with one Who-Is.
-- **Realistic behavior.** Room temperature follows the set point when the AC is on, energy integrates power,
-  lights report feedback and power, PV output follows a day curve and respects a curtailment limit.
-- **Real BACnet semantics.** Commandable outputs with a 16-level priority array and relinquish,
-  out-of-service override, COV increments, Device / Network Port objects.
-- **Configurable.** Import / export YAML or JSON, edit any device as YAML in the browser, add devices from
-  templates, or save back to the config file.
-- **Live UI.** Values stream over WebSocket, trend chart per point, event log of BACnet and UI writes.
-- **English, Japanese and Simplified Chinese.** The UI follows the browser language; switch it under
-  View → Language.
-
 Built on [bacpypes3](https://github.com/JoelBender/BACpypes3) (asyncio BACnet stack, supports BACnet/IP,
 IPv6 and BACnet/SC) and FastAPI. No front-end build step.
 
 SME BACnetSim is free and MIT-licensed, developed by [smart-edge (智届科技)](https://smartedge-tech.com) —
 custom development is available, see [Commercial support & custom development](#commercial-support--custom-development).
+
+## Features
+
+- **BACnet/IP server with a built-in router** — many simulated devices on one UDP port, all found with one Who-Is; BBMD and foreign-device registration for other subnets ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/foreign-device/))
+- **Commandable points** — analog / binary / multi-state inputs, outputs and values with a 16-level priority array, relinquish, out-of-service and COV ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/objects/))
+- **More object types** — accumulators, pulse converters, loops, files, programs, trend logs, schedules, calendars and life safety points / zones ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/objects/))
+- **Alarms and events** — intrinsic and algorithmic reporting, notification classes, acknowledge, alarm / event / enrollment summaries ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/alarms/))
+- **Device management services** — SubscribeCOV(Property), WritePropertyMultiple, Create / DeleteObject, ReadRange, file access, DeviceCommunicationControl, ReinitializeDevice, time sync, text messages, private transfer ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/device-management/))
+- **Realistic behaviors** — sine, random walk, expressions, first-order lag, counters, pulses and CSV replay on a scalable simulated clock ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/behaviors-templates/))
+- **Live web UI** — values over WebSocket, trend charts, property inspector, alarm list, event log, network settings applied without a restart; English / 日本語 / 简体中文, light and dark theme ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/quick-start/))
+- **Bring your site** — YAML / JSON config, device templates, EDE and Excel point-list import / export, read-only cloning of real devices and recording values for replay ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/cloning/))
+- **Automation-ready** — HTTP + WebSocket API, `sme-bacnet-sim validate` for config files ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/http-api/))
+- **Runs anywhere** — Windows exe, Python 3.11+ on Windows / Linux, multi-arch Docker image (amd64, arm64, arm/v7) with offline archives ([details](https://smartedge-tech-dev.github.io/sme-bacnet-sim/quick-start/))
 
 ## Screenshots
 

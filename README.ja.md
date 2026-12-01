@@ -17,22 +17,24 @@
 電力メータ、センサ、PV インバータ、あるいは YAML で記述した任意のデバイスをシミュレートし、実際の BACnet クライアント
 （Yabe、Niagara、自作の EMS など）が読み取り・操作している間、その値の変化をブラウザ上で確認できます。
 
-- **1 つのポートで多数のデバイス。** 内蔵の BACnet ルータが UDP 47808 を占有し、シミュレートされる各デバイスは
-  その背後の仮想ネットワーク（デフォルトはネットワーク 100）に配置されます。クライアントは 1 回の Who-Is ですべてを検出できます。
-- **リアルな挙動。** エアコンが ON のとき室温は設定温度に追従し、電力量は電力を積算し、
-  照明はフィードバックと電力を報告し、PV 出力は日変化カーブに従って出力抑制の上限を守ります。
-- **本物の BACnet セマンティクス。** 16 レベルの Priority Array と relinquish を備えたコマンド可能な出力、
-  out-of-service による上書き、COV increment、Device / Network Port オブジェクトに対応します。
-- **設定可能。** YAML / JSON のインポート・エクスポート、ブラウザ上での任意デバイスの YAML 編集、
-  テンプレートからのデバイス追加、設定ファイルへの保存が行えます。
-- **ライブ UI。** 値は WebSocket でストリーミングされ、ポイントごとのトレンドグラフと、BACnet および UI からの書き込みのイベントログを備えています。
-- **英語、日本語、簡体字中国語。** UI はブラウザの言語に従います。表示 → 言語 で切り替えられます。
-
 [bacpypes3](https://github.com/JoelBender/BACpypes3)（asyncio ベースの BACnet スタックで、BACnet/IP、
 IPv6、BACnet/SC をサポート）と FastAPI の上に構築されています。フロントエンドのビルド手順は不要です。
 
 SME BACnetSim は無償の MIT ライセンスで、[smart-edge (智届科技)](https://smartedge-tech.com) が開発しています —
 カスタム開発も承っています。[商用サポートとカスタム開発](#商用サポートとカスタム開発) をご覧ください。
+
+## 機能
+
+- **BACnet/IP サーバ + 内蔵ルータ** — 1 つの UDP ポートで多数のデバイスを公開し、1 回の Who-Is で全台を検出。サブネット越えは BBMD / Foreign Device 登録で ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/foreign-device/))
+- **コマンド可能なポイント** — Analog / Binary / Multi-state の Input・Output・Value。16 レベルの Priority Array、relinquish、out-of-service、COV に対応 ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/objects/))
+- **豊富なオブジェクト** — Accumulator、Pulse Converter、Loop、File、Program、Trend Log、Schedule、Calendar、Life Safety Point / Zone ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/objects/))
+- **アラームとイベント** — intrinsic / algorithmic reporting、Notification Class、確認応答、Alarm / Event / Enrollment Summary ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/alarms/))
+- **デバイス管理サービス** — SubscribeCOV(Property)、WritePropertyMultiple、Create / DeleteObject、ReadRange、ファイルアクセス、DeviceCommunicationControl、ReinitializeDevice、時刻同期、TextMessage、PrivateTransfer ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/device-management/))
+- **リアルな挙動** — sine、random walk、式、一次遅れ、積算、パルス、CSV リプレイを倍速可能なシミュレーション時計で駆動 ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/behaviors-templates/))
+- **ライブ Web UI** — WebSocket で値を配信、トレンドグラフ、プロパティインスペクタ、アラーム一覧、イベントログ、再起動不要のネットワーク設定。English / 日本語 / 简体中文、ライト / ダークテーマ ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/quick-start/))
+- **現場をそのまま再現** — YAML / JSON 設定、デバイステンプレート、EDE・Excel ポイントリストのインポート / エクスポート、実機の読み取り専用クローン、リプレイ用の値の記録 ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/cloning/))
+- **自動化に対応** — HTTP + WebSocket API、設定ファイルを検査する `sme-bacnet-sim validate` ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/http-api/))
+- **どこでも動作** — Windows exe、Python 3.11+（Windows / Linux）、マルチアーキテクチャ Docker イメージ（amd64、arm64、arm/v7）とオフライン用アーカイブ ([詳細](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/quick-start/))
 
 ## スクリーンショット
 
