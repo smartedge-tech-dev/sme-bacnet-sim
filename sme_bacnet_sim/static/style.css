@@ -192,3 +192,21 @@ table.props td.pe { white-space: nowrap; }
 table.props td.pe input { width: 120px; }
 table.props td.pe select, table.props td.pe input, table.props td.pe button { margin-right: 4px; }
 table.props .muted { color: var(--muted); }
+
+/* ------------------------------------------------------------------ request log (#21) */
+.st-req { padding: 2px 8px; font: 11px var(--mono); color: var(--muted); background: none; border: 1px solid var(--line);
+  cursor: pointer; white-space: nowrap; }
+.st-req:hover { color: var(--ink); border-color: currentColor; }
+.st-hint { font-size: 11px; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.st-hint:hover { text-decoration: underline; }
+.st-hint[hidden] { display: none; }
+.reqdlg { width: min(1100px, calc(100vw - 32px)); }
+.reqbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; }
+.reqbar input[type="search"] { min-width: 160px; }
+.reqnote { color: var(--muted); font-size: 11px; }
+.reqwrap { max-height: 60vh; overflow: auto; border: 1px solid var(--line); }
+.reqtbl { width: 100%; border-collapse: collapse; font: 11px var(--mono); }
+.reqtbl th { position: sticky; top: 0; background: var(--pale); text-align: left; font-weight: 600; }
+.reqtbl th, .reqtbl td { padding: 2px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.reqtbl tr.bad td:last-child { color: var(--bad); }
+@media (max-width: 760px) { .st-req { display: none; } }

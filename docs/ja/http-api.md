@@ -4,7 +4,9 @@
 |---|---|---|
 | GET | `/api/version` | `{name, version, common_version}` |
 | GET | `/api/state` | 全体のスナップショット（`dirty`：実行中の設定に未保存の変更がある） |
-| WS | `/ws` | スナップショット + 値の変化 + ログイベント + 保存後の `{"type": "dirty", "dirty": false}` |
+| WS | `/ws` | スナップショット + 値の変化 + ログイベント + 保存後の `{"type": "dirty", "dirty": false}` + `{"type": "requests", ...}`（リクエストログ、最大 1 秒に 1 回） |
+| GET | `/api/requests?since=0` | リクエストログ: `seq` > `since` の受信 BACnet リクエスト（2000 件のリングバッファ）と `total`、`rate60`（直近 60 秒）、`uptime`、`hints` |
+| DELETE | `/api/requests` | リクエストログをクリア |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | オブジェクトのアラームの未確認遷移をすべて acknowledge |

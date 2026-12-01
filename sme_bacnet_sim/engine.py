@@ -64,6 +64,7 @@ from .config import (
 from .alarm import Alarm, NCRecipient, NotificationClass, alarm_class, timestamp, transition_index
 from .lifesafety import LS_READONLY, LifeSafety, build_life_safety, link_zones, member_names
 from .eventenroll import EnrollmentAlarm, EventEnrollment, check_target
+from .reqlog import RequestLog, RequestLogMixin
 from .devmgmt import CreateError, PropertySubscription, cov_class, initial_values, sync_time
 from .schedule import (
     _UNSET as UNSET_VALUE, Calendar, Schedule, build_calendar, build_schedule, entry_to_cfg, refs_to_targets,
@@ -411,8 +412,8 @@ def _recipient_matches(r: Any, ef: Any) -> bool:
     return False
 
 
-class SimApplication(Application):
-    """Application that reports incoming writes to the engine."""
+class SimApplication(RequestLogMixin, Application):
+    """Application that reports incoming writes to the engine (and every request to the request log)."""
 
     engine: "Engine"
     sim_device_id: int
@@ -664,6 +665,7 @@ class SimApplication(Application):
     async def indication(self, apdu) -> None:
         if self.comm_state == "disable" and not isinstance(
                 apdu, (DeviceCommunicationControlRequest, ReinitializeDeviceRequest)):
+            self.engine.reqlog.commit(self.engine.reqlog.begin(self.sim_device_id, apdu, res="ignored (DCC disable)"))
             return  # ignored (a confirmed request simply gets no answer)
         await super().indication(apdu)
 
@@ -714,10 +716,13 @@ class SimApplication(Application):
         await self.engine.reinitialize(self.sim_device_id, state == "coldstart", src)
 
 
-class RouterApplication(Application):
+class RouterApplication(RequestLogMixin, Application):
     """Router device: answers (broadcast) time synchronization for the whole simulator."""
 
     engine: "Engine"
+
+    def log_device_id(self) -> Optional[int]:
+        return self.engine.config.network.router.device_id
 
     async def do_TimeSynchronizationRequest(self, apdu) -> None:
         self.engine.set_clock(sync_time(apdu.time, False), f"TimeSynchronization from {apdu.pduSource}")
@@ -807,6 +812,7 @@ class Engine:
         self._scan = asyncio.Event()
         self._lock = asyncio.Lock()
         self.events: Deque[Dict[str, Any]] = deque(maxlen=200)
+        self.reqlog = RequestLog(self)  # incoming BACnet requests (web UI request log)
         self._tasks: Set[asyncio.Task] = set()
         self._dev_addr: Dict[int, Address] = {}  # recipient device id -> address learned with Who-Is
         # foreign-device registration state reported by the status API (None = not a foreign device)
@@ -2207,6 +2213,7 @@ class Engine:
             "sim_hour": self.sim_hour,
             "config_path": self.config_path,
             "dirty": self.dirty,
+            "requests": self.reqlog.stats(),
             "devices": devices,
             "events": list(self.events)[-50:],
         }

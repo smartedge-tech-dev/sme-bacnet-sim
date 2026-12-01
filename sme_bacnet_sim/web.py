@@ -238,6 +238,18 @@ def bacnet_router(engine: Engine) -> APIRouter:
             raise _bad(e)
         return {"ok": True}
 
+    # ---- request log (incoming BACnet requests; /ws pushes {"type": "requests", ...} at most once a second)
+
+    @r.get("/api/requests")
+    async def requests(since: int = 0):
+        rl = engine.reqlog
+        return {"entries": [e for e in rl.entries if e["seq"] > since], **rl.stats()}
+
+    @r.delete("/api/requests")
+    async def requests_clear():
+        engine.reqlog.clear()
+        return {"ok": True}
+
     # ---- configuration (GET|PUT /api/config, save and the xlsx routes are sme-sim-common's)
 
     @r.get("/api/config/export")

@@ -34,6 +34,8 @@ python -m venv .venv
 > 收不到 I-Am 广播，因此发现不了设备。请让两边使用同一端口，或设置 `network.mode: bbmd` 并把客户端作为 foreign device
 > 注册到模拟器（`<模拟器 IP>:47808`），I-Am 应答会转发给客户端。
 
+> 更多原因与解决办法（防火墙、网卡、Docker、端口占用、写入、COV）：[故障排查](troubleshooting.md)。*视图 → 请求日志…* 可查看模拟器收到的每条请求。
+
 ## 在 Web 界面设置网络
 
 *编辑 → BACnet 网络…*（或点击状态栏的 BACnet/IP 地址）可以修改网卡（按名称和地址/前缀列出，或选*自动检测*）、UDP 端口、
