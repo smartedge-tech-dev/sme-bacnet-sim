@@ -1,5 +1,15 @@
 # 快速开始
 
+有 Python 3.11 以上（Windows / Linux）时，从 PyPI 安装：
+
+```powershell
+pip install sme-bacnet-sim
+sme-bacnet-sim
+```
+
+不带 `-c` 时使用 `~/.sme-bacnet-sim/config.yaml`（首次运行时由内置的演示配置生成）。
+从源码检出运行：
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt

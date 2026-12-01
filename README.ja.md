@@ -55,6 +55,16 @@ SME BACnetSim は無償の MIT ライセンスで、[smart-edge (智届科技)](
 
 ## クイックスタート
 
+Python 3.11 以上（Windows / Linux）があれば PyPI からインストールできます:
+
+```powershell
+pip install sme-bacnet-sim
+sme-bacnet-sim
+```
+
+`-c` なしでは `~/.sme-bacnet-sim/config.yaml`（初回起動時に同梱のデモ設定から作成）で動作します。
+ソースのチェックアウトから動かす場合:
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
@@ -726,7 +736,7 @@ SME BACnetSim は EDE ファイル（B.I.G.-EU Engineering Data Exchange、レ�
   ゲートウェイでは GitHub Release から `sme-bacnet-sim-<ver>-linux-<arch>.tar.gz`（`amd64` / `arm64` / `arm-v7`）を
   ダウンロードし、FTP などで転送してそのまま `docker load -i` します（gunzip 不要）。詳細は `docs/ja/cloning.md`。
 
-  Python 3.10 以上があれば、チェックアウトから `pip install .`（venv または `pip install --user .`）。PyInstaller 実行ファイルは
+  Python 3.11 以上があれば、チェックアウトから `pip install .`（venv または `pip install --user .`）。PyInstaller 実行ファイルは
   x86-64 の Windows 向けのみです（Linux / macOS / ARM 向けはありません）。
 - **対象**: `--who-is LOW-HIGH`（ローカルブロードキャスト）、`--address IP[:PORT]`（ユニキャスト。`--devices ID` と併用すると
   Who-Is なし）、`--network N`（`--address` と併用でネットワーク N へのルータ）、`--devices ID,...`。いずれかが必須です。

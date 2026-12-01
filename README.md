@@ -55,6 +55,16 @@ custom development is available, see [Commercial support & custom development](#
 
 ## Quick start
 
+With Python 3.11+ (Windows / Linux), from PyPI:
+
+```powershell
+pip install sme-bacnet-sim
+sme-bacnet-sim
+```
+
+Without `-c` it runs on `~/.sme-bacnet-sim/config.yaml`, created from the bundled demo config on the first run.
+From a source checkout instead:
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
@@ -741,7 +751,7 @@ offline. Full reference: `docs/en/cloning.md`.
   `sme-bacnet-sim-<ver>-linux-<arch>.tar.gz` (`amd64` / `arm64` / `arm-v7`) from the GitHub Release, copy it over
   (e.g. FTP) and `docker load -i` it as is (no need to gunzip). See `docs/en/cloning.md`.
 
-  With Python 3.10+: `pip install .` (venv or `pip install --user .`) from a checkout. The release only ships a
+  With Python 3.11+: `pip install .` (venv or `pip install --user .`) from a checkout. The release only ships a
   PyInstaller executable for x86-64 Windows (no Linux / macOS / ARM executable).
 - **Targets**: `--who-is LOW-HIGH` (local broadcast), `--address IP[:PORT]` (unicast; with `--devices ID` no Who-Is
   at all), `--network N` (with `--address`: the router to network N), `--devices ID,...`. One is required.

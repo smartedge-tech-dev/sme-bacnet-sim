@@ -1,5 +1,15 @@
 # Quick start
 
+With Python 3.11+ (Windows / Linux), from PyPI:
+
+```powershell
+pip install sme-bacnet-sim
+sme-bacnet-sim
+```
+
+Without `-c` it runs on `~/.sme-bacnet-sim/config.yaml`, created from the bundled demo config on the first run.
+From a source checkout instead:
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
