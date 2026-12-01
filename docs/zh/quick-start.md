@@ -12,7 +12,7 @@ python -m venv .venv
 
 | 选项 | 含义 |
 |---|---|
-| `-c, --config FILE` | YAML/JSON 配置（默认为 `configs/demo-building.yaml`；Windows exe 默认为 `~/.sme-bacnet-sim/config.yaml`，首次启动时从演示配置复制，Web UI 中的修改会被保留） |
+| `-c, --config FILE` | YAML/JSON 配置（默认为 `~/.sme-bacnet-sim/config.yaml`，首次启动时从内置的 `configs/demo-building.yaml` 复制，因此保存和网络设置不会改动内置演示配置；Docker 镜像以 `-c configs/demo-building.yaml` 启动） |
 | `--ip 192.168.1.10/24` | BACnet/IP 使用的网卡地址（默认：自动检测，前缀长度取自网卡；取不到时为 /24） |
 | `--bacnet-port 47808` | BACnet/IP UDP 端口 |
 | `--foreign-bbmd 192.168.2.1[:47808]` | 作为 foreign device 注册到该 BBMD（优先于配置文件） |
@@ -42,6 +42,8 @@ IP 侧与虚拟网络号、路由器设备 ID 和运行模式（普通 / BBMD / 
 并把 `network:` 部分写回配置文件（其他部分和未保存的修改保持不变；`network:` 内的注释会丢失）。
 `--ip` / `--bacnet-port` 等命令行选项在下次启动时仍然优先。修改后客户端需要重新发现设备。
 Not supported：关闭 Read-Property-Multiple 或分段（segmentation）支持（始终开启）。
+
+**未保存的修改**：配置修改（设备和对象的添加 / 删除 / 编辑、配置文本、导入、行为、会保存在配置中的客户端写入，如调度内容）会在页眉显示 *未保存* 标记，并启用 *保存配置*（点击标记也会保存）。有未保存的修改时关闭或刷新页面会先确认。仿真值和对 Present_Value 的写入属于运行时状态，不计入。网络设置的 *应用* 会直接写入自己的部分，因此已保存的配置仍保持已保存状态。
 
 ![BACnet 网络设置（无需重启即可生效）](../assets/screenshots/zh/network.png)
 

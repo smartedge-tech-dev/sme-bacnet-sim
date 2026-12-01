@@ -137,6 +137,7 @@ async def _rebind_and_save(tmp_path):
         # unchanged address: our own socket is not reported as "in use"
         res = await apply_network(engine, _net(engine, mode="bbmd"))
         assert res["saved"] == str(path) and engine.config.network.mode == "bbmd"
+        assert not engine.dirty  # the change was written to the file
 
         res = await apply_network(engine, _net(engine, port=47941, network_number=5, mode="normal",
                                                foreign_device={"bbmd": f"{ip}:47808", "ttl": 120}))

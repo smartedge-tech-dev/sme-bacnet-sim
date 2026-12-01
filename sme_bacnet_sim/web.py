@@ -358,9 +358,36 @@ IMPORT_HOOKS = {".csv": import_ede, ".zip": import_ede, ".yaml": import_text, ".
                 ".json": import_text}
 
 
+class SaveTracker:
+    """ASGI middleware: a successful ``POST /api/config/save`` (a sme-sim-common route) marks the engine's config
+    as saved, which clears the unsaved-changes flag (``dirty`` in the snapshot)."""
+
+    def __init__(self, app: Any, engine: Engine) -> None:
+        self.app = app
+        self.engine = engine
+
+    async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != "/api/config/save":
+            await self.app(scope, receive, send)
+            return
+        text = self.engine.config_text  # the text the route is about to write
+        status: Dict[str, int] = {}
+
+        async def send_status(msg: Dict[str, Any]) -> None:
+            if msg["type"] == "http.response.start":
+                status["code"] = msg["status"]
+            await send(msg)
+
+        await self.app(scope, receive, send_status)
+        if status.get("code") == 200 and self.engine.config_text == text:
+            self.engine.mark_saved()
+
+
 def create_app(engine: Engine, *, manage_engine: bool = True):
-    return make_base_app(engine, static_dir=STATIC, product_routers=[bacnet_router(engine)],
+    app = make_base_app(engine, static_dir=STATIC, product_routers=[bacnet_router(engine)],
                          title="SME BACnetSim", version=__version__, config_model=SimConfig,
                          xlsx=SCHEMA, templates=REGISTRY, devices_attr="devices", device_key="device_id",
                          key_type=int, create_hook=create_hook, duplicate_hook=duplicate_hook,
                          simulation_hook=simulation_hook, import_hooks=IMPORT_HOOKS, manage_engine=manage_engine)
+    app.add_middleware(SaveTracker, engine=engine)
+    return app

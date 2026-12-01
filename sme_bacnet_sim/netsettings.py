@@ -177,12 +177,15 @@ async def apply_network(engine: Any, data: Dict[str, Any]) -> Dict[str, Any]:
         text = replace_yaml_block(engine.config_text, "network", net.model_dump(exclude_none=True))
     except ValueError:
         text = None
+    was_clean = not getattr(engine, "dirty", True)
     await engine.reload(cfg, text)
     saved, save_error = None, None
     if engine.config_path:
         try:
             write_network_section(engine.config_path, cfg.network)
             saved = engine.config_path
+            if was_clean:  # only the network section changed and the file has it now
+                engine.mark_saved()
         except (OSError, ValueError, yaml.YAMLError) as e:
             save_error = str(e)
     engine.log("config", f"network settings applied ({engine.bind_address})"

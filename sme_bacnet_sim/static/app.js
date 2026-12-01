@@ -114,10 +114,7 @@ function setSnapshot(snap) {
   if (!snap.devices.some((d) => d.device_id === S.dev)) S.dev = snap.devices[0]?.device_id ?? null;
   if (snap.version) Shell.setVersion(snap.version);
   renderNet(snap.network);
-  Shell.updateItem("file.save", {
-    disabled: !snap.config_path,
-    title: snap.config_path ? t("common.config.save.title", { path: snap.config_path }) : t("menu.file.save.none"),
-  });
+  renderDirty();
   if (snap.sim_hour != null) $("clock").textContent = hhmm(snap.sim_hour);
   renderSim(snap.simulation);
   $("log").innerHTML = "";
@@ -1030,7 +1027,10 @@ function propEditor(devId, key, p) {
 
 const setSim = (body) => api("POST", "/api/simulation", body).catch((e) => toast(e.message));
 const toggleRun = () => { if (S.snap) setSim({ running: !S.snap.simulation.running }); };
-const saveConfig = () => api("POST", "/api/config/save").then((r) => toast(t("common.config.saved", { path: r.path }), "ok")).catch((e) => toast(e.message));
+const saveConfig = () => api("POST", "/api/config/save").then((r) => {
+  toast(t("common.config.saved", { path: r.path }), "ok");
+  if (S.snap) { S.snap.dirty = false; renderDirty(); }
+}).catch((e) => toast(e.message));
 
 async function importFiles(e) {
   // One entry point (POST /api/config/import, the first file's extension picks the importer): Excel (.xlsx),
@@ -1094,6 +1094,7 @@ Shell.init({
 Shell.setStatus(`
   <button type="button" class="st-alarm" id="alarmInd" hidden><span aria-hidden="true">⚠</span><span class="st-alarm-n">0</span></button>
   <span class="st-clock" id="clock" title="${esc(t("common.sim.time"))}">--:--</span>
+  <button type="button" class="st-dirty" id="dirtyInd" hidden>${esc(t("status.dirty"))}</button>
   <button type="button" class="st-run" id="runInd"><span class="st-run-lbl"></span></button>
   <button type="button" class="st-net" id="netinfo">${esc(t("common.backend.connecting"))}</button>
   <span class="conn off" id="conn" role="img" title="${esc(t("common.backend.disconnected"))}" aria-label="${esc(t("common.backend.disconnected"))}"></span>`);
@@ -1102,6 +1103,20 @@ renderSim({ running: true, time_scale: null });
 function setConn(on) {
   const c = $("conn"), label = t(on ? "common.backend.connected" : "common.backend.disconnected");
   c.classList.toggle("off", !on); c.title = label; c.setAttribute("aria-label", label);
+}
+
+// Unsaved changes (snapshot "dirty": the running config differs from the config file; only configuration
+// changes count, not simulated or written values). Save is enabled only then; a marker sits in the status area.
+const unsaved = () => !!(S.snap && S.snap.config_path && S.snap.dirty);
+
+function renderDirty() {
+  const path = S.snap && S.snap.config_path, dirty = unsaved();
+  Shell.updateItem("file.save", {
+    disabled: !dirty,
+    title: !path ? t("menu.file.save.none") : dirty ? t("common.config.save.title", { path }) : t("menu.file.save.clean", { path }),
+  });
+  const ind = $("dirtyInd");
+  if (ind) { ind.hidden = !dirty; if (path) ind.title = t("status.dirty.title", { path }); }
 }
 
 function renderNet(n) {
@@ -1123,6 +1138,7 @@ function connect() {
     else if (msg.type === "network" && S.snap) {
       S.snap.network.foreign_device = msg.foreign_device; renderNet(S.snap.network);
     }
+    else if (msg.type === "dirty" && S.snap) { S.snap.dirty = msg.dirty; renderDirty(); }
     else if (msg.type === "sim" && S.snap) {
       S.snap.simulation.running = msg.running; S.snap.simulation.time_scale = msg.time_scale; renderSim(S.snap.simulation);
     }
@@ -1130,6 +1146,9 @@ function connect() {
 }
 
 $("runInd").onclick = toggleRun;
+$("dirtyInd").onclick = saveConfig;
+// Closing / reloading the page with unsaved configuration changes asks first (the browser shows its own text).
+window.addEventListener("beforeunload", (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } });
 $("alarmInd").onclick = openAlarms;
 $("netinfo").onclick = openNetwork;
 $("fileImport").onchange = importFiles;

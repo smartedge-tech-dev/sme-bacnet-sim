@@ -20,7 +20,7 @@ from .web import create_app
 APP_NAME = "sme-bacnet-sim"
 #: Bundled demo config (the source tree, the pip package's parent directory, or ``sys._MEIPASS/configs``).
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "configs" / "demo-building.yaml"
-#: File name of the per-user default config of the Windows executable.
+#: File name of the per-user default config (``~/.sme-bacnet-sim/config.yaml``).
 USER_CONFIG_NAME = "config.yaml"
 
 log = logging.getLogger(__name__)
@@ -68,23 +68,19 @@ def apply_cli_overrides(cfg: SimConfig, args: argparse.Namespace) -> None:
 
 
 def user_data_dir() -> Path:
-    """Per-user data directory ``~/.sme-bacnet-sim``: user templates (``templates/``, see sme-sim-common) and,
-    for the Windows executable, the default config file (``config.yaml``, see :func:`default_config_path`)."""
+    """Per-user data directory ``~/.sme-bacnet-sim``: user templates (``templates/``, see sme-sim-common) and
+    the default config file (``config.yaml``, see :func:`default_config_path`)."""
     return Path.home() / f".{APP_NAME}"
 
 
 def default_config_path() -> Optional[Path]:
-    """Config file used when started without ``-c``.
+    """Config file used when started without ``-c``: the per-user ``~/.sme-bacnet-sim/config.yaml``.
 
-    Windows executable (PyInstaller onefile, ``sys.frozen``): the bundled config lives in the temporary
-    extraction directory (``sys._MEIPASS``) that is deleted when the exe exits, so saving from the web UI there
-    would be lost. The default is the per-user ``~/.sme-bacnet-sim/config.yaml`` instead; on the first run it
-    is created as a copy of the bundled demo config. Nothing is ever written below ``sys._MEIPASS``.
-
-    Everything else (pip, source tree, Docker): the bundled demo config itself, as before.
+    On the first run it is created as a copy of the bundled demo config, so Save and the network dialog never
+    write back to the bundled file: neither to the source tree / pip package (``configs/demo-building.yaml``) nor
+    to the temporary extraction directory of the Windows executable (``sys._MEIPASS``, deleted when the exe
+    exits). The Docker image passes ``-c configs/demo-building.yaml`` explicitly and is not affected.
     """
-    if not getattr(sys, "frozen", False):
-        return DEFAULT_CONFIG if DEFAULT_CONFIG.exists() else None
     user = user_data_dir() / USER_CONFIG_NAME
     if not user.exists() and DEFAULT_CONFIG.exists():
         user.parent.mkdir(parents=True, exist_ok=True)
@@ -118,8 +114,8 @@ def main(argv=None) -> int:
                             before=load_user_templates, summary=lambda c: f"{len(c.devices)} devices")
     ap = argparse.ArgumentParser(prog=APP_NAME,
                                  description="BACnet/IP device simulator with a web UI; default config: the bundled "
-                                             "configs/demo-building.yaml (Windows exe: ~/.sme-bacnet-sim/config.yaml, "
-                                             "created from it)")
+                                             "~/.sme-bacnet-sim/config.yaml, created from the bundled "
+                                             "configs/demo-building.yaml on the first run")
     # -c/--config (default: see default_config_path), --host, --http-port (alias --port),
     # --browser / --no-browser (0.4.0 behaviour: the browser is opened only with --browser), --version, -v,
     # --templates-dir
@@ -156,10 +152,13 @@ def main(argv=None) -> int:
     except ValueError as e:
         print(f"argument error: {e}", file=sys.stderr)
         return 2
-    if cfg.network.model_dump() != before:
+    overridden = cfg.network.model_dump() != before
+    if overridden:
         text = None  # command line overrides: the running config text is re-dumped (comments are lost on save)
 
     engine = Engine(cfg, config_path=path, config_text=text)
+    if overridden and path:
+        engine.mark_dirty()  # the running config differs from the file until it is saved
     print_banner()
     run_web(create_app(engine), args, name="SME BACnetSim")
     return 0

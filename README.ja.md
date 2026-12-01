@@ -65,7 +65,7 @@ http://127.0.0.1:8080/ を開きます。オプション:
 
 | オプション | 意味 |
 |---|---|
-| `-c, --config FILE` | YAML/JSON 設定ファイル（デフォルトは `configs/demo-building.yaml`。Windows exe では `~/.sme-bacnet-sim/config.yaml` で、初回起動時にデモ設定からコピーされ、Web UI での編集が保持されます） |
+| `-c, --config FILE` | YAML/JSON 設定ファイル（デフォルトは `~/.sme-bacnet-sim/config.yaml`。初回起動時に同梱の `configs/demo-building.yaml` からコピーされるため、保存やネットワーク設定の変更で同梱デモが書き換わることはありません。Docker イメージは `-c configs/demo-building.yaml` で起動します） |
 | `--ip 192.168.1.10/24` | BACnet/IP 用の NIC アドレス（デフォルト: 自動検出、プレフィックス長はインタフェースのもの。取得できなければ /24） |
 | `--bacnet-port 47808` | BACnet/IP の UDP ポート |
 | `--foreign-bbmd 192.168.2.1[:47808]` | この BBMD に Foreign Device として登録（設定ファイルより優先） |
@@ -101,6 +101,8 @@ http://127.0.0.1:8080/ を開きます。オプション:
 設定ファイルの `network:` セクションに書き戻します（他のセクションと未保存の変更はそのまま。`network:` 内のコメントは消えます）。
 `--ip` / `--bacnet-port` などのコマンドラインオプションは次回起動時も優先されます。変更後はクライアント側でデバイスを再検出してください。
 Not supported：Read-Property-Multiple やセグメンテーション対応のオフ（常にオン）。
+
+**未保存の変更**：設定の変更（デバイス・オブジェクトの追加 / 削除 / 編集、設定テキスト、インポート、ビヘイビア、スケジュール内容など設定に保持されるクライアントからの書き込み）があると、ヘッダーに *未保存* マーカーが表示され、*設定を保存* が有効になります（マーカーのクリックでも保存）。未保存の変更があるままページを閉じる / 再読み込みすると確認されます。シミュレーション値や Present_Value への書き込みは実行時の状態なので対象外です。ネットワーク設定の *適用* は自分のセクションを直接書き込むため、保存済みの設定は保存済みのままです。
 
 ### Docker
 
@@ -772,8 +774,8 @@ SME BACnetSim は EDE ファイル（B.I.G.-EU Engineering Data Exchange、レ�
 | メソッド | パス | |
 |---|---|---|
 | GET | `/api/version` | `{name, version, common_version}` |
-| GET | `/api/state` | 全体のスナップショット |
-| WS | `/ws` | スナップショット + 値の変化 + ログイベント |
+| GET | `/api/state` | 全体のスナップショット（`dirty`：実行中の設定に未保存の変更がある） |
+| WS | `/ws` | スナップショット + 値の変化 + ログイベント + 保存後の `{"type": "dirty", "dirty": false}` |
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | オブジェクトのアラームの未確認遷移をすべて acknowledge |

@@ -164,6 +164,10 @@ table.points { width: 100%; border-collapse: collapse; }
   font-weight: 600; color: var(--warn); background: none; border: 1px solid currentColor; cursor: pointer; }
 .st-alarm.unacked { color: var(--bad); }
 .st-alarm[hidden] { display: none; }
+.st-dirty { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; cursor: pointer; background: none;
+  border: 1px solid currentColor; color: var(--warn); font: 600 10px var(--font); letter-spacing: .08em; text-transform: uppercase; }
+.st-dirty::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.st-dirty[hidden] { display: none; }
 .abadge { display: inline-block; margin-left: 6px; padding: 0 6px; font-size: 10px; font-weight: 600; letter-spacing: .03em;
   color: var(--muted); border: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
 .abadge.alarm { color: var(--bad); border-color: var(--bad); }
