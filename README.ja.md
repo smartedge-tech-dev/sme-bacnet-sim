@@ -72,6 +72,10 @@ http://127.0.0.1:8080/ を開きます。オプション:
 | `--foreign-ttl 300` | Foreign Device の Time-to-Live（秒、設定ファイルより優先） |
 | `--host 0.0.0.0 --http-port 8080` | Web UI のバインドアドレス（デフォルトは localhost のみ） |
 | `--browser` | 起動時に Web UI をブラウザで開く（既定では開きません。既定は `--no-browser`） |
+| `--templates-dir DIR` | ユーザーデバイステンプレートのディレクトリ（既定: `$SME_BACNET_SIM_TEMPLATES` または `~/.sme-bacnet-sim/templates`） |
+| `-v, --verbose` | デバッグログ |
+| `--version` | バージョンを表示して終了 |
+| `validate CONFIG`（サブコマンド） | シミュレータを起動せずに設定ファイルを検査（エラー時は終了コード 2） |
 
 ### BACnet クライアントの接続
 
@@ -543,7 +547,7 @@ setting の動作、CreateObject / DeleteObject による Life Safety オブジ�
   オブジェクトがテンプレート由来の場合、その名前はデバイスの `removed` リストに追加され、テンプレート展開時にスキップされます
   （テンプレートのオブジェクトを戻すには `removed` から名前を削除します。同名のオブジェクトを作成した場合も
   `removed` から外れます）。削除できないもの（`object` / `object-deletion-not-permitted`）:
-  Device オブジェクト、Network Port、Trend Log、Schedule、Calendar、Notification Class、File、Program、
+  Device オブジェクト、Network Port、Trend Log、Schedule、Calendar、Notification Class、File、Program、Loop（設定ファイルでのみ定義）、
   Event Enrollment、Life Safety Point / Zone、および Trend Log にログ記録されている、Schedule から書き込まれている、
   Pulse Converter / Loop から参照されている、または Event Enrollment で監視されている値オブジェクト。作成時のエラーは、失敗した
   要素番号付きの CreateObject-Error を使用します（`dynamic-creation-not-supported`、`object-identifier-already-exists`、`duplicate-name`、
@@ -617,6 +621,7 @@ setting の動作、CreateObject / DeleteObject による Life Safety オブジ�
 | `random_walk` | `min max step` | ドリフトするセンサ |
 | `expr` | `expr` | `"Zone1_Cmd"`、`"1.732 * Voltage * Current * PowerFactor / 1000"` |
 | `follow` | `target tau noise` | 目標値への一次遅れ: `"SetPoint if OnOff else 30"` |
+| `ramp` | `target rate` | 目標値へシミュレーション時間 1 秒あたり最大 `rate`（既定 1）ずつ近づく: `"PowerSetpoint"` |
 | `counter` | `rate` | 単位/秒を積算: `"Power / 3600"` → kWh |
 | `pulse` | `rate` | Accumulator のパルス数/秒（端数は繰り越し）: `"ActivePower * 100 / 3600"` |
 | `replay` | `file column interpolate loop offset` | CSV 時系列の再生（下記） |
@@ -647,7 +652,7 @@ time,oat,rh,occupied,mode
 
 式はサンドボックス化された Python の式です。使用できる名前: デバイスのオブジェクト名、`t`（シミュレーション秒）、
 `dt`、`hour`（シミュレーション時計、0–24）、他のデバイスを読み取る `pv("Device", "Object")`、および
-`sin cos exp log sqrt pi abs min max round clamp random uniform noise gauss`。
+`sin cos tan exp log sqrt pi abs min max round int float bool sum clamp random uniform noise gauss`。
 
 **out of service** のオブジェクトは behavior に従わなくなります。これを利用して固定値やフォールトを注入できます。
 UI からシミュレートされた入力に書き込むと、自動的に out of service になります。

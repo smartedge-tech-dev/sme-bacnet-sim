@@ -7,6 +7,7 @@
 | `random_walk` | `min max step` | ドリフトするセンサ |
 | `expr` | `expr` | `"Zone1_Cmd"`、`"1.732 * Voltage * Current * PowerFactor / 1000"` |
 | `follow` | `target tau noise` | 目標値への一次遅れ: `"SetPoint if OnOff else 30"` |
+| `ramp` | `target rate` | 目標値へシミュレーション時間 1 秒あたり最大 `rate`（既定 1）ずつ近づく: `"PowerSetpoint"` |
 | `counter` | `rate` | 単位/秒を積算: `"Power / 3600"` → kWh |
 | `pulse` | `rate` | Accumulator のパルス数/秒（端数は繰り越し）: `"ActivePower * 100 / 3600"` |
 | `replay` | `file column interpolate loop offset` | CSV 時系列の再生（下記） |
@@ -39,7 +40,7 @@ CSV は `sme-bacnet-sim record` で実機から（読み取り専用で）記録
 
 式はサンドボックス化された Python の式です。使用できる名前: デバイスのオブジェクト名、`t`（シミュレーション秒）、
 `dt`、`hour`（シミュレーション時計、0–24）、他のデバイスを読み取る `pv("Device", "Object")`、および
-`sin cos exp log sqrt pi abs min max round clamp random uniform noise gauss`。
+`sin cos tan exp log sqrt pi abs min max round int float bool sum clamp random uniform noise gauss`。
 
 **out of service** のオブジェクトは behavior に従わなくなります。これを利用して固定値やフォールトを注入できます。
 UI からシミュレートされた入力に書き込むと、自動的に out of service になります。

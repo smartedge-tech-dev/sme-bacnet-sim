@@ -19,6 +19,10 @@ http://127.0.0.1:8080/ を開きます。オプション:
 | `--foreign-ttl 300` | Foreign Device の Time-to-Live（秒、設定ファイルより優先） |
 | `--host 0.0.0.0 --http-port 8080` | Web UI のバインドアドレス（デフォルトは localhost のみ） |
 | `--browser` | 起動時に Web UI をブラウザで開く（既定では開きません。既定は `--no-browser`） |
+| `--templates-dir DIR` | ユーザーデバイステンプレートのディレクトリ（既定: `$SME_BACNET_SIM_TEMPLATES` または `~/.sme-bacnet-sim/templates`） |
+| `-v, --verbose` | デバッグログ |
+| `--version` | バージョンを表示して終了 |
+| `validate CONFIG`（サブコマンド） | シミュレータを起動せずに設定ファイルを検査（エラー時は終了コード 2） |
 
 ## BACnet クライアントの接続
 

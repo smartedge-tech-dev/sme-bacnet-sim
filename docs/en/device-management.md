@@ -21,7 +21,7 @@ side, so the simulator implements them in `sme_bacnet_sim/engine.py` / `sme_bacn
   if the object comes from a template its name is added to the device's `removed` list, which template
   expansion skips (remove the name from `removed` to get the template object back; creating an object with
   that name also drops it from `removed`). Not deletable (`object` / `object-deletion-not-permitted`): the
-  device object, network ports, trend logs, schedules, calendars, notification classes, files, programs, event
+  device object, network ports, trend logs, schedules, calendars, notification classes, files, programs, loops (config only), event
   enrollments, life safety points / zones, and value objects logged by a trend log, written by a schedule,
   referenced by a pulse converter or loop, or monitored by an event enrollment. Errors on create use CreateObject-Error with the failing
   element number (`dynamic-creation-not-supported`, `object-identifier-already-exists`, `duplicate-name`,

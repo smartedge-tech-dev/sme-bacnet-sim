@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- DeleteObject on a Loop is refused with `object-deletion-not-permitted`: loops are declared in the config only,
+  like trend logs and schedules (it used to delete the loop).
+
+### Documentation
+- The `ramp` behavior (`target`, `rate`: moves toward the target by at most `rate` units per simulated second,
+  from sme-sim-common) and the full list of expression functions (`tan int float bool sum` were missing).
+- Quick start lists `--templates-dir`, `-v`, `--version` and the `validate` subcommand.
+
 ## [0.5.2] - 2026-11-28
 
 ### Fixed

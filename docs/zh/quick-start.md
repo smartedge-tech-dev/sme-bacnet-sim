@@ -19,6 +19,10 @@ python -m venv .venv
 | `--foreign-ttl 300` | foreign device 的 Time-to-Live（秒，优先于配置文件） |
 | `--host 0.0.0.0 --http-port 8080` | Web UI 绑定地址（默认仅限 localhost） |
 | `--browser` | 启动时在浏览器中打开 Web UI（默认不打开；默认为 `--no-browser`） |
+| `--templates-dir DIR` | 用户设备模板目录（默认：`$SME_BACNET_SIM_TEMPLATES` 或 `~/.sme-bacnet-sim/templates`） |
+| `-v, --verbose` | 调试日志 |
+| `--version` | 显示版本并退出 |
+| `validate CONFIG`（子命令） | 不启动模拟器，只检查配置文件（有错误时退出码为 2） |
 
 ## 连接 BACnet 客户端
 

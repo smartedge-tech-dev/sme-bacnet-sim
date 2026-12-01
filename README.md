@@ -72,6 +72,10 @@ Open http://127.0.0.1:8080/ . Options:
 | `--foreign-ttl 300` | Foreign device Time-to-Live in seconds (overrides config) |
 | `--host 0.0.0.0 --http-port 8080` | Web UI bind address (default localhost only) |
 | `--browser` | Open the web UI in a browser on start (not opened by default; `--no-browser` is the default) |
+| `--templates-dir DIR` | User device template directory (default: `$SME_BACNET_SIM_TEMPLATES` or `~/.sme-bacnet-sim/templates`) |
+| `-v, --verbose` | Debug logging |
+| `--version` | Print the version and exit |
+| `validate CONFIG` (subcommand) | Check a config file without starting the simulator (exit code 2 on errors) |
 
 ### Connecting a BACnet client
 
@@ -550,7 +554,7 @@ side, so the simulator implements them in `sme_bacnet_sim/engine.py` / `sme_bacn
   if the object comes from a template its name is added to the device's `removed` list, which template
   expansion skips (remove the name from `removed` to get the template object back; creating an object with
   that name also drops it from `removed`). Not deletable (`object` / `object-deletion-not-permitted`): the
-  device object, network ports, trend logs, schedules, calendars, notification classes, files, programs, event
+  device object, network ports, trend logs, schedules, calendars, notification classes, files, programs, loops (config only), event
   enrollments, life safety points / zones, and value objects logged by a trend log, written by a schedule,
   referenced by a pulse converter or loop, or monitored by an event enrollment. Errors on create use CreateObject-Error with the failing
   element number (`dynamic-creation-not-supported`, `object-identifier-already-exists`, `duplicate-name`,
@@ -629,6 +633,7 @@ individual properties beyond the checks above.
 | `random_walk` | `min max step` | drifting sensor |
 | `expr` | `expr` | `"Zone1_Cmd"`, `"1.732 * Voltage * Current * PowerFactor / 1000"` |
 | `follow` | `target tau noise` | first-order lag to a target: `"SetPoint if OnOff else 30"` |
+| `ramp` | `target rate` | moves toward a target by at most `rate` units per simulated second (default 1): `"PowerSetpoint"` |
 | `counter` | `rate` | integrates units/second: `"Power / 3600"` → kWh |
 | `pulse` | `rate` | accumulator pulses per second (fractions carried over): `"ActivePower * 100 / 3600"` |
 | `replay` | `file column interpolate loop offset` | play a CSV time series (below) |
@@ -661,7 +666,7 @@ time,oat,rh,occupied,mode
 
 Expressions are sandboxed Python expressions. Available names: the device's object names, `t` (sim seconds),
 `dt`, `hour` (sim clock, 0–24), `pv("Device", "Object")` to read another device, and
-`sin cos exp log sqrt pi abs min max round clamp random uniform noise gauss`.
+`sin cos tan exp log sqrt pi abs min max round int float bool sum clamp random uniform noise gauss`.
 
 Objects that are **out of service** stop following their behavior, which is how you inject a fixed value or
 a fault. Writing a simulated input from the UI sets it out of service automatically.

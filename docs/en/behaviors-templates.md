@@ -7,6 +7,7 @@
 | `random_walk` | `min max step` | drifting sensor |
 | `expr` | `expr` | `"Zone1_Cmd"`, `"1.732 * Voltage * Current * PowerFactor / 1000"` |
 | `follow` | `target tau noise` | first-order lag to a target: `"SetPoint if OnOff else 30"` |
+| `ramp` | `target rate` | moves toward a target by at most `rate` units per simulated second (default 1): `"PowerSetpoint"` |
 | `counter` | `rate` | integrates units/second: `"Power / 3600"` → kWh |
 | `pulse` | `rate` | accumulator pulses per second (fractions carried over): `"ActivePower * 100 / 3600"` |
 | `replay` | `file column interpolate loop offset` | play a CSV time series (below) |
@@ -41,7 +42,7 @@ CSV can be recorded from a real device (read-only) with `sme-bacnet-sim record`,
 
 Expressions are sandboxed Python expressions. Available names: the device's object names, `t` (sim seconds),
 `dt`, `hour` (sim clock, 0–24), `pv("Device", "Object")` to read another device, and
-`sin cos exp log sqrt pi abs min max round clamp random uniform noise gauss`.
+`sin cos tan exp log sqrt pi abs min max round int float bool sum clamp random uniform noise gauss`.
 
 Objects that are **out of service** stop following their behavior, which is how you inject a fixed value or
 a fault. Writing a simulated input from the UI sets it out of service automatically.
