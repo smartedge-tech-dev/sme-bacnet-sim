@@ -2,7 +2,7 @@
 
 | 键 | 说明 |
 |---|---|
-| `type` | `ai ao av bi bo bv msi mso msv acc pc loop file prog tl sch cal nc ee`（或完整名称，如 `analog-input`、`trend-log`、`schedule`、`calendar`、`notification-class`、`event-enrollment`） |
+| `type` | `ai ao av bi bo bv msi mso msv acc pc loop file prog tl sch cal nc ee lsp lsz`（或完整名称，如 `analog-input`、`trend-log`、`schedule`、`calendar`、`notification-class`、`event-enrollment`、`life-safety-point`、`life-safety-zone`） |
 | `instance` | 可选；按类型自动编号 |
 | `name`, `description` | `name` 同时也是表达式中的变量名 |
 | `units` | BACnet 工程单位，例如 `degrees-celsius`、`kilowatts`、`percent` |
@@ -20,5 +20,6 @@
 | `controlled_object`, `manipulated_object`, `setpoint`, `setpoint_object`, `proportional_constant`, `integral_constant`, `derivative_constant`, `bias`, `action`, `update_interval` | 仅用于 Loop（见下文） |
 | `file_type`, `access`, `content`, `path`, `read_only`, `program_state`, `instance_of`, `program_location` | 仅用于 File / Program（见下文） |
 | `monitored_object`, `event_type`, `event_parameters`, `notification_class`, `event_enable`, `notify_type`, `time_delay`, `time_delay_normal` | 仅用于 Event Enrollment（见下文） |
+| `mode`, `accepted_modes`, `operation_expected`, `silenced`, `zone_members` | 仅用于 Life Safety Point / Zone，见 [Life Safety](life-safety.md)（`zone_members` 仅用于 Zone） |
 
 ![用 YAML 从零定义的设备（expr / follow behavior）](../assets/screenshots/zh/custom-device.png)

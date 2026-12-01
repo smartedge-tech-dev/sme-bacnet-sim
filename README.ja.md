@@ -66,7 +66,7 @@ http://127.0.0.1:8080/ を開きます。オプション:
 | オプション | 意味 |
 |---|---|
 | `-c, --config FILE` | YAML/JSON 設定ファイル（デフォルトは `configs/demo-building.yaml`。Windows exe では `~/.sme-bacnet-sim/config.yaml` で、初回起動時にデモ設定からコピーされ、Web UI での編集が保持されます） |
-| `--ip 192.168.1.10/24` | BACnet/IP 用の NIC アドレス（デフォルト: 自動検出、/24） |
+| `--ip 192.168.1.10/24` | BACnet/IP 用の NIC アドレス（デフォルト: 自動検出、プレフィックス長はインタフェースのもの。取得できなければ /24） |
 | `--bacnet-port 47808` | BACnet/IP の UDP ポート |
 | `--foreign-bbmd 192.168.2.1[:47808]` | この BBMD に Foreign Device として登録（設定ファイルより優先） |
 | `--foreign-ttl 300` | Foreign Device の Time-to-Live（秒、設定ファイルより優先） |
@@ -149,7 +149,7 @@ devices:
 
 | キー | 備考 |
 |---|---|
-| `type` | `ai ao av bi bo bv msi mso msv acc pc loop file prog tl sch cal nc ee`（または `analog-input`、`trend-log`、`schedule`、`calendar`、`notification-class`、`event-enrollment` などの正式名） |
+| `type` | `ai ao av bi bo bv msi mso msv acc pc loop file prog tl sch cal nc ee lsp lsz`（または `analog-input`、`trend-log`、`schedule`、`calendar`、`notification-class`、`event-enrollment`、`life-safety-point`、`life-safety-zone` などの正式名） |
 | `instance` | 任意。タイプごとに自動採番 |
 | `name`, `description` | `name` は式の中の変数名にもなります |
 | `units` | BACnet の engineering units（例: `degrees-celsius`、`kilowatts`、`percent`） |
@@ -167,6 +167,7 @@ devices:
 | `controlled_object`, `manipulated_object`, `setpoint`, `setpoint_object`, `proportional_constant`, `integral_constant`, `derivative_constant`, `bias`, `action`, `update_interval` | Loop 専用（後述） |
 | `file_type`, `access`, `content`, `path`, `read_only`, `program_state`, `instance_of`, `program_location` | File / Program 専用（後述） |
 | `monitored_object`, `event_type`, `event_parameters`, `notification_class`, `event_enable`, `notify_type`, `time_delay`, `time_delay_normal` | Event Enrollment 専用（後述） |
+| `mode`, `accepted_modes`, `operation_expected`, `silenced`, `zone_members` | Life Safety Point / Zone 専用、[Life Safety](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/life-safety/) 参照（`zone_members` は Zone のみ） |
 
 #### Accumulator、Pulse Converter、Loop
 
@@ -529,7 +530,7 @@ setting の動作、CreateObject / DeleteObject による Life Safety オブジ�
   単位ごとのデフォルト（°C / kW / kWh / A は 0.1、% / %RH / V / m³/h は 0.5、W / Pa は 1、ppm / lx / W/m² は 5、
   Hz は 0.01。`sme_bacnet_sim/engine.py` の `_UNIT_COV` を参照）、それもなければ `0` になります。behavior のないポイントは `0`（= 任意の変化）のままです。
   上書きするには `cov_increment` を明示的に設定してください。
-- **SubscribeCOV**（confirmed / unconfirmed、lifetime 付き）をすべての値オブジェクトで: presentValue が
+- **SubscribeCOV**（confirmed / unconfirmed、lifetime 付き）を Accumulator 以外のすべての値オブジェクトで（Accumulator は SubscribeCOVProperty のみ、[Accumulator](https://smartedge-tech-dev.github.io/sme-bacnet-sim/ja/accumulators-loops/) を参照）: presentValue が
   `covIncrement`（アナログ）以上変化したときに通知されます（behavior、BACnet 書き込み、UI のいずれによる変化でも）。また status flags
   （alarm、fault、out-of-service）が変化したときにも通知されます。**SubscribeCOVProperty** は任意のプロパティに対して、クライアントの COV increment
   （デフォルト: present-value ではオブジェクトの `covIncrement`）で動作し、通知にはプロパティと
@@ -542,10 +543,11 @@ setting の動作、CreateObject / DeleteObject による Life Safety オブジ�
   オブジェクトがテンプレート由来の場合、その名前はデバイスの `removed` リストに追加され、テンプレート展開時にスキップされます
   （テンプレートのオブジェクトを戻すには `removed` から名前を削除します。同名のオブジェクトを作成した場合も
   `removed` から外れます）。削除できないもの（`object` / `object-deletion-not-permitted`）:
-  Device オブジェクト、Network Port、Trend Log、Schedule、Calendar、Notification Class、および
-  Trend Log にログ記録されている、または Schedule から書き込まれている値オブジェクト。作成時のエラーは、失敗した
+  Device オブジェクト、Network Port、Trend Log、Schedule、Calendar、Notification Class、File、Program、
+  Event Enrollment、Life Safety Point / Zone、および Trend Log にログ記録されている、Schedule から書き込まれている、
+  Pulse Converter / Loop から参照されている、または Event Enrollment で監視されている値オブジェクト。作成時のエラーは、失敗した
   要素番号付きの CreateObject-Error を使用します（`dynamic-creation-not-supported`、`object-identifier-already-exists`、`duplicate-name`、
-  その他のプロパティには `write-access-denied`、`invalid-data-type`）。
+  その他のプロパティには `write-access-denied`、`invalid-data-type`、`value-out-of-range`）。
 - **TimeSynchronization / UTCTimeSynchronization**（デバイス宛て、またはルータ / ブロードキャスト宛て）: シミュレーション時計を
   受信した時刻を示すように移動します（UTC はホストのタイムゾーンで変換されます）。経過したシミュレーション時間は進み続け、Schedule は即座に再評価され、
   Trend Log は新しい時計で継続します。*シミュレーション → PC の時計に合わせる*（または `POST /api/simulation {"set_time": ...}`）は、UI から同じ操作を行います。
@@ -773,7 +775,7 @@ SME BACnetSim は EDE ファイル（B.I.G.-EU Engineering Data Exchange、レ�
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}`（または `disable` / `disable-initiation`） |
 | POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（すべて任意。タイムゾーンなしの時刻 = ローカル） |
 | GET/PUT | `/api/config` | 設定全体（PUT は YAML または JSON テキストを受け付けます） |
-| POST | `/api/config/save` | 稼働中の設定を `-c` のファイルへ書き込み（`-c` なしで起動した場合は 400）。`{ok, path}` を返す |
+| POST | `/api/config/save` | 稼働中の設定を `-c` のファイルへ書き込み（`-c` なしの場合はデフォルトの設定ファイル、クイックスタート参照。それもなければ 400）。`{ok, path}` を返す |
 | GET/PUT | `/api/network` | ネットワーク設定とローカルの IPv4 インターフェース（`{network, bind, config_path, interfaces}`）。PUT `{ip, port, network_number, virtual_network, mode, router, foreign_device}` で検証・再バインドし、`network:` セクションを書き戻します → `{ok, bind, saved, save_error}` |
 | POST | `/api/config/import` | multipart アップロード: YAML / JSON / Excel（`.xlsx`）ファイル 1 つ、または EDE の CSV ファイル / zip（フィールド `file`、複数指定可） |
 | GET | `/api/config/export?format=yaml\|json\|ede` | ダウンロード（`ede` = メイン CSV + ステートテキスト CSV の zip。Excel は `GET /api/config/xlsx`） |
@@ -782,7 +784,7 @@ SME BACnetSim は EDE ファイル（B.I.G.-EU Engineering Data Exchange、レ�
 | GET | `/api/templates` | テンプレートカタログ |
 | POST | `/api/templates/reload` | ユーザーテンプレートを再読み込み。`{dir, loaded, errors, templates}` を返す |
 | POST | `/api/templates/from-device/{id}` | `{"name": "my-ahu", "title": ..., "description": ..., "overwrite": false}` でデバイスをユーザーテンプレートとして保存。`{ok, name, path}` を返す（既存なら 409） |
-| POST/PUT/DELETE | `/api/devices`, `/api/devices/{id}/config` | デバイスの追加 / 編集 / 削除。`device_id` なしの POST `/api/devices` は 1001 以降の最初の空き ID を使い、`{ok, name, device}` を返す（ID が存在すれば 409）。`GET /api/devices/{id}/config` はデバイスを YAML で返す |
+| POST/PUT/DELETE | `/api/devices`, `/api/devices/{id}/config`, `/api/devices/{id}` | デバイスの追加（POST `/api/devices`）/ 編集（PUT `/api/devices/{id}/config`）/ 削除（DELETE `/api/devices/{id}`）。`device_id` なしの POST `/api/devices` は 1001 以降の最初の空き ID を使い、`{ok, name, device}` を返す（ID が存在すれば 409）。`GET /api/devices/{id}/config` はデバイスを YAML で返す |
 | POST | `/api/devices/{id}/duplicate` | デバイスの複製（任意で `{"device_id"}`、なければ次の空き ID。名前は `Name (copy)`）。`{ok, name, device}` を返す（`name` = 新しいデバイス ID、`device` = 複製） |
 | GET | `/api/devices/{id}/objects/config?keys=analog-value:1,...` | コピー用のオブジェクト設定（テンプレートのオブジェクトも展開） |
 | POST | `/api/devices/{id}/objects/paste` | `{"objects": [オブジェクト設定, ...]}` → `{"pasted": [{name, key}], "rejected": [{name, reason}]}` |
