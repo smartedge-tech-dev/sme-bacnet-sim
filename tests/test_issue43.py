@@ -125,3 +125,10 @@ def test_new_device_skips_id_deleted_within_undo(tmp_path):
         assert r.status_code == 200, r.text
         assert {d.name for d in engine.config.devices} == {"D1", "New"}
 
+
+def test_user_data_dir_without_home_is_oserror(monkeypatch):
+    def no_home():
+        raise RuntimeError("Could not determine home directory.")
+    monkeypatch.setattr(main.Path, "home", staticmethod(no_home))
+    with pytest.raises(OSError):
+        main.user_data_dir()
