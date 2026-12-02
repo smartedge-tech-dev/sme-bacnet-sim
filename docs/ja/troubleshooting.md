@@ -43,9 +43,12 @@ BBMD にフォーリンデバイスとして登録してください。[フォ�
 
 - **Web UI**（*編集 → BACnet ネットワーク…*）: ダイアログが適用前にポートを確認し、
   「UDP ... is in use or cannot be bound」と表示します。動作中のスタックは変更されません。
-- **コマンドライン**: 起動時の専用処理はなく、OS の「address already in use」エラーで起動に失敗します。
+- **コマンドライン**: 終了コード 1 で起動を中止し、
+  `BACnet port error: network.port: UDP <ip>:<port> is in use or cannot be bound (...)` を表示します。SO_REUSEPORT で
+  ポートを共有する別のプログラム（Linux / macOS で同じアドレスとポートの 2 台目のシミュレーターなど）も対象です。
   `--bacnet-port 47809` で別のポートを使うか、相手のプログラムを止めてください。
-- `clone` は分かりやすいエラーで停止します。[クローン](cloning.md#coexisting-with-another-bacnet-client-on-the-gateway) を参照。
+- **HTTP API**: `PUT /api/network`、`PUT /api/config`、インポートは同じメッセージで 400 を返し、動作中のバインド、設定、ファイルを保持します。
+- `clone` は分かりやすいエラーで停止します。[クローン](cloning.md#bacnet) を参照。
 
 ## 書き込みが反映されない
 
