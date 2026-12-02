@@ -19,7 +19,7 @@ dependencies = [
   "bacpypes3>=0.0.102",
   # Shared web shell, standard routes, behaviors, templates, xlsx and CLI helpers (FastAPI, uvicorn, PyYAML,
   # python-multipart come with it).
-  "sme-sim-common[xlsx]==2.0.0rc3",
+  "sme-sim-common[xlsx]==2.0.0rc4",
   "uvicorn[standard]>=0.29",
 ]
 
