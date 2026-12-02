@@ -82,13 +82,11 @@ def test_delete_middle_device_and_undo_keep_comments(tmp_path):
         # nothing but the AHU block went away
         assert all(ln.startswith("-") for ln in _changed(DEMO_TEXT, text))
         assert _same(text, engine.config)
-        # undo brings the device back; the comments of every other device stay in place (the comments inside the
-        # deleted block went with it: the undo re-adds the device from its config, not from the old text)
+        # undo with nothing changed since: the text from before the delete comes back byte for byte, comments of
+        # the deleted device included (sme-sim-common 2.0, #28), and the config is not dirty
         r = client.post(f"/api/undo/{r.json()['undo']}")
         assert r.status_code == 200, r.text
-        assert _comments(engine.config_text) == _comments(text)
-        assert all(ln.startswith("+") for ln in _changed(text, engine.config_text))
-        assert parse_text(engine.config_text).model_dump() == parse_text(DEMO_TEXT).model_dump()
+        assert engine.config_text == DEMO_TEXT and not engine.dirty
 
 
 def test_bulk_delete_undo_keeps_comments(tmp_path):
@@ -161,3 +159,105 @@ def test_semantics_survive_save_and_reload():
     before["devices"][0]["objects"][-1]["value"] = 2
     assert after == before
     assert "2026-12-29" in text and '"08:30"' in text
+
+
+# ---- #42: protocol-side create / delete, runtime persistence, bulk delete undo, donor
+
+
+def test_protocol_create_then_delete_gives_back_the_text(tmp_path):
+    with _client(tmp_path) as (engine, client):
+        client.portal.call(engine.create_object, 1100, "analog-value", None, [], "test")
+        added = _changed(DEMO_TEXT, engine.config_text)
+        assert added and all(ln.startswith("+") for ln in added) and len(added) == 3, added
+        assert _comments(engine.config_text) == _comments(DEMO_TEXT) and engine.dirty
+        p = engine.devices[1100].points[-1]
+        client.portal.call(engine.delete_object, 1100, p.obj.objectIdentifier, "test")
+        assert engine.config_text == DEMO_TEXT and not engine.dirty
+
+
+def test_behavior_edit_changes_one_line(tmp_path):
+    with _client(tmp_path) as (engine, client):
+        p = next(p for p in engine.devices[1100].points if p.cfg.name == "Speed")
+        engine.set_behavior(1100, p.key, {"type": "follow", "target": "PumpStatus * SpeedCmd", "tau": 9, "noise": 0.2})
+        diff = _changed(DEMO_TEXT, engine.config_text)
+        assert len(diff) == 2 and "tau: 9" in diff[1], diff
+        assert _comments(engine.config_text) == _comments(DEMO_TEXT)
+
+
+def test_bulk_delete_undo_restores_the_text(tmp_path):
+    """Nothing changed since the delete: the undo gives back the text byte for byte and the config is not dirty."""
+    with _client(tmp_path) as (engine, client):
+        keys = [p.key for p in engine.devices[1100].points if p.cfg.name in ("OperationMode", "SpeedCmd")]
+        r = client.post("/api/devices/1100/objects/bulk", json={"action": "delete", "keys": keys}).json()
+        assert sorted(r["done"]) == sorted(keys)
+        assert all(ln.startswith("-") for ln in _changed(DEMO_TEXT, engine.config_text))
+        assert client.post(f"/api/undo/{r['undo']}").status_code == 200
+        assert engine.config_text == DEMO_TEXT and not engine.dirty
+
+
+def test_bulk_delete_edit_undo_copies_the_old_lines(tmp_path):
+    """Other edits since the delete: they are kept and the objects come back as written (flow style, type alias)."""
+    with _client(tmp_path) as (engine, client):
+        key = next(p.key for p in engine.devices[1100].points if p.cfg.name == "OperationMode")
+        r = client.post("/api/devices/1100/objects/bulk", json={"action": "delete", "keys": [key]}).json()
+        sp = next(p for p in engine.devices[1100].points if p.cfg.name == "Speed")
+        engine.set_behavior(1100, sp.key, {"type": "follow", "target": "PumpStatus * SpeedCmd", "tau": 7,
+                                           "noise": 0.2})
+        assert client.post(f"/api/undo/{r['undo']}").status_code == 200
+        diff = _changed(DEMO_TEXT, engine.config_text)
+        assert len(diff) == 2 and "tau: 7" in diff[1], diff
+        assert _same(engine.config_text, engine.config)
+
+
+def test_render_config_text_takes_a_donor():
+    """sme-sim-common#28: a list item that comes back is copied from the donor text with its comment lines."""
+    import yaml
+    engine = _engine(DEMO_TEXT)
+    raw = yaml.safe_load(DEMO_TEXT)  # the data as written (the validated form does not equal the old lines)
+    gone = {**raw, "devices": [d for d in raw["devices"] if d["device_id"] != 1004]}
+    engine.config_text = engine.render_config_text(gone)
+    assert "device_id: 1004" not in engine.config_text and "PID loop" not in engine.config_text
+    assert engine.render_config_text(raw) != DEMO_TEXT  # without the donor the comments of 1004 are lost
+    out = engine.render_config_text(raw, donor=DEMO_TEXT)
+    assert _comments(out) == _comments(DEMO_TEXT)
+    assert all(not ln[1:].strip() for ln in _changed(DEMO_TEXT, out))  # at most the blank separator line
+
+
+PERSIST_TEXT = """# runtime persistence keeps the comments (#42)
+network: {ip: auto, port: 47990}
+devices:
+  - device_id: 2901
+    name: WB-Dev   # own objects
+    objects:
+      - {type: bo, name: Light, value: 0}
+      # holidays
+      - {type: cal, name: Holidays, dates: ["2026-12-25"]}
+      # light schedule
+      - {type: sch, name: Light_Sch, priority_for_writing: 12, default: 0, targets: [Light],
+         weekly: {daily: [{time: "08:00", value: 1}]}}
+  # template device
+  - {device_id: 2902, name: AHU, template: ahu}
+"""
+
+
+def test_runtime_persistence_keeps_comments():
+    """Calendar dates, schedule content and template NC recipients written by a client change only their node."""
+    from types import SimpleNamespace
+
+    from sme_bacnet_sim.config import RecipientConfig
+    from sme_bacnet_sim.engine import expand_device
+    engine = _engine(PERSIST_TEXT)
+    own, ahu = engine.config.devices
+    by = {o.name: o for o in own.objects}
+    engine._persist(SimpleNamespace(cfg=own), by["Holidays"], dates=["2026-12-25", "*-01-01"])
+    engine._persist(SimpleNamespace(cfg=own), by["Light_Sch"], default=1)
+    nc = next(o for o in expand_device(ahu) if o.type == "notification-class")
+    engine._persist(SimpleNamespace(cfg=ahu), nc, recipients=[RecipientConfig(device=2901)])
+    text = engine.config_text
+    assert _comments(text) == _comments(PERSIST_TEXT), text
+    assert _same(text, engine.config) and engine.dirty
+    diff = _changed(PERSIST_TEXT, text)
+    assert [ln for ln in diff if ln.startswith("-")] == [
+        '-      - {type: cal, name: Holidays, dates: ["2026-12-25"]}',
+        '-      - {type: sch, name: Light_Sch, priority_for_writing: 12, default: 0, targets: [Light],',
+        '-  - {device_id: 2902, name: AHU, template: ahu}'], diff
