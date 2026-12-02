@@ -6,6 +6,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
+### Breaking
+- Requires sme-sim-common 2.0 and pins it exactly (`sme-sim-common[xlsx]==2.0.0`); the Windows exe and Linux
+  archive bundle it. API changes that come with it:
+  - `POST /api/simulation`: `running` must be a JSON boolean and `time_scale` a JSON number (`"false"`, `0`, `1`,
+    `"5"` are 400).
+  - A key given twice in a YAML or JSON config is an error with its line (400 on `PUT /api/config`, import and
+    device config PUT; the file no longer loads at startup).
+  - `PUT /api/config` with an empty, blank or comment-only text is 400 and the config is kept.
+  - Importing a file of a type the simulator does not import (not Excel, EDE or a config file) is 400
+    "unsupported file type".
+  - Behavior PUT and config load reject unknown behavior parameters (with a did-you-mean hint), non-finite numbers,
+    `sine.period <= 0` and `min > max`.
+  - A `.json` config stays JSON when saved; a text that has no JSON form (NaN, infinity, non-string keys) is
+    refused with 400.
+- EDE import: a numeric cell (`present-value-default`, `min-present-value`, `max-present-value`, `hi-limit`,
+  `low-limit`, `unit`, ...) that is not empty and cannot be read now fails the import with 400 naming the CSV
+  file, row and column; it was silently dropped before (#47). A binary object's present value accepts only `0`,
+  `1`, `true`, `false`, `on`, `off`, `active`, `inactive` or a number.
+
+### Changed
+- Saving keeps the config file's comments for every change, not only web UI edits: objects created or deleted
+  from the BACnet side (CreateObject / DeleteObject), behavior / schedule / calendar / notification class edits,
+  bulk point delete and its undo now merge into the current text, so only the changed lines differ (#42). Undoing
+  a bulk point delete with nothing changed since restores the text byte for byte; undoing a device delete after
+  other edits brings the device back with its comments.
+- Excel / EDE import errors give the sheet (EDE: CSV file name), row and, where known, column of the bad cell in
+  `error_details` (#44); build errors of device PUT, `PUT /api/config` and import give the line of the device /
+  object in the config (#43).
+
+### Fixed
+- Importing an Excel export unchanged no longer marks the config as unsaved or writes default values into the
+  file (#43).
+- Starting with a `.json` config keeps its JSON text instead of turning it into YAML (#43).
+- A device created after a delete no longer reuses the deleted device's ID while that delete can still be undone,
+  so the undo no longer fails with 409 (#43).
+- A build error's device / object prefix (`D1/AV2: `) is shown once instead of twice on device PUT, config PUT
+  and import (#45).
+- `.json` config: undoing a device delete (directly or after other edits) restores the device with its original
+  key order (#46).
+
 ## [0.7.2] - 2026-12-02
 
 ### Changed
