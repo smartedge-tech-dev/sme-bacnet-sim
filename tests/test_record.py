@@ -125,7 +125,18 @@ def test_record_refs_and_trend_log(tmp_path, spy):
         engine = Engine(parse_text(CONFIG))
         await engine.start()
         try:
-            await asyncio.sleep(3.5)  # let the 1 s trend logs collect a few records
+            # Let the 1 s trend logs collect a few records (a condition, not a fixed sleep: under CPU load the
+            # simulated clock advances more slowly), then pause the simulation so both logs stay a consistent
+            # snapshot. The recorder reads the two logs one after the other with ReadRange; with the clock running a
+            # sample can land between the two reads, leaving the newest timestamp in only one column (#48).
+            logs = engine.devices[3201].trendlogs
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + 60
+            while min(len(tl.obj.records()) for tl in logs) < 3:
+                assert loop.time() < deadline, "trend logs collected no records"
+                await asyncio.sleep(0.05)
+            engine.set_simulation(running=False)
+            assert len({tuple(r[1] for r in tl.obj.records()) for tl in logs}) == 1  # same sample times
             r1 = await record.run_record(_args(tmp_path, 47924, "refs.csv", "--devices", "3202",
                                                "--points", "ai:1=Power,analog-input:2", "--count", "1"),
                                          progress=lambda m: None)
