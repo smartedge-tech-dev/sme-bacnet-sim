@@ -34,9 +34,12 @@
 
 - **Web UI**（*编辑 → BACnet 网络…*）：对话框在应用前检查端口，并报告"UDP ... is in use or cannot be bound"；
   运行中的协议栈不变。
-- **命令行**：启动时没有专门处理，会以操作系统的"address already in use"错误启动失败。请用
+- **命令行**：以退出码 1 中止启动，并输出
+  `BACnet port error: network.port: UDP <ip>:<port> is in use or cannot be bound (...)`。用 SO_REUSEPORT 共享端口的
+  其他程序（如 Linux / macOS 上同一地址和端口的第二个模拟器）也会被检出。请用
   `--bacnet-port 47809` 换端口，或先停掉占用端口的程序。
-- `clone` 会以明确的错误停止，见 [克隆](cloning.md#coexisting-with-another-bacnet-client-on-the-gateway)。
+- **HTTP API**：`PUT /api/network`、`PUT /api/config` 和导入以同样的消息返回 400，并保留运行中的绑定、配置和文件。
+- `clone` 会以明确的错误停止，见 [克隆](cloning.md#bacnet)。
 
 ## 写入不生效
 

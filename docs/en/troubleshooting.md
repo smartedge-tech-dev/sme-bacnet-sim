@@ -39,8 +39,12 @@ Only one program can bind UDP 47808 on an address (another simulator, a BACnet c
 
 - **Web UI** (*Edit → BACnet network…*): the dialog checks the port before applying and reports
   "UDP ... is in use or cannot be bound"; the running stack is unchanged.
-- **Command line**: there is no special handling at start; the start fails with the operating system's
-  "address already in use" error. Pick another port with `--bacnet-port 47809` or stop the other program.
+- **Command line**: the start stops with exit code 1 and
+  `BACnet port error: network.port: UDP <ip>:<port> is in use or cannot be bound (...)`. This also covers another
+  program that shares the port with SO_REUSEPORT (e.g. a second simulator on the same address and port on
+  Linux / macOS). Pick another port with `--bacnet-port 47809` or stop the other program.
+- **HTTP API**: `PUT /api/network`, `PUT /api/config` and imports answer 400 with the same message and keep the
+  running binding, the config and the file.
 - `clone` stops with a clear error, see [Cloning](cloning.md#coexisting-with-another-bacnet-client-on-the-gateway).
 
 ## A write has no effect
