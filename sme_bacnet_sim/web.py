@@ -232,9 +232,10 @@ def bacnet_router(engine: Engine, undo_store: Optional[UndoStore] = None) -> API
         if req.action == "write" and req.value is None:
             raise HTTPException(400, "value is required for action write")
         try:
-            return await bulk_action(engine, store, device_id, req.action, req.keys, value=req.value,
-                                     priority=req.priority, out_of_service=req.out_of_service,
-                                     behavior=req.behavior)
+            async with engine.config_lock:  # reads, changes and reloads the config (sme-sim-common#42)
+                return await bulk_action(engine, store, device_id, req.action, req.keys, value=req.value,
+                                         priority=req.priority, out_of_service=req.out_of_service,
+                                         behavior=req.behavior)
         except KeyError as e:
             raise HTTPException(404, str(e))
 
@@ -249,7 +250,8 @@ def bacnet_router(engine: Engine, undo_store: Optional[UndoStore] = None) -> API
                 raise HTTPException(400, f"YAML: {e}")
         try:
             spec = validate_behavior(spec)
-            return {"ok": True, **await behavior_apply_hook(engine, device_id, key, spec)}
+            async with engine.config_lock:  # as the common behavior PUT (sme-sim-common#42)
+                return {"ok": True, **await behavior_apply_hook(engine, device_id, key, spec)}
         except KeyError as e:
             raise HTTPException(404, str(e))
         except Exception as e:
@@ -333,7 +335,8 @@ def bacnet_router(engine: Engine, undo_store: Optional[UndoStore] = None) -> API
     @r.put("/api/network")
     async def put_network(data: Dict[str, Any] = Body(...)):
         try:
-            return await apply_network(engine, data)
+            async with engine.config_lock:  # reads, changes, reloads and writes the config (sme-sim-common#42)
+                return await apply_network(engine, data)
         except (ValueError, ValidationError) as e:
             raise _bad(e)
 
@@ -351,6 +354,10 @@ def bacnet_router(engine: Engine, undo_store: Optional[UndoStore] = None) -> API
 
     @r.post("/api/devices/{device_id}/objects/paste")
     async def paste(device_id: int, req: PasteReq):
+        async with engine.config_lock:  # reads, changes and reloads the config (sme-sim-common#42)
+            return await _paste(device_id, req)
+
+    async def _paste(device_id: int, req: PasteReq):
         dev = device_cfg(device_id)
         try:
             new, rejected = paste_objects(dev, req.objects)

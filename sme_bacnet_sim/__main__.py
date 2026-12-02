@@ -70,7 +70,11 @@ def apply_cli_overrides(cfg: SimConfig, args: argparse.Namespace) -> None:
 def user_data_dir() -> Path:
     """Per-user data directory ``~/.sme-bacnet-sim``: user templates (``templates/``, see sme-sim-common) and
     the default config file (``config.yaml``, see :func:`default_config_path`)."""
-    return Path.home() / f".{APP_NAME}"
+    try:
+        home = Path.home()
+    except RuntimeError as e:  # no home directory: OSError, as sme-sim-common's user_data_dir (2.0)
+        raise OSError(f"cannot determine the home directory: {e}") from e
+    return home / f".{APP_NAME}"
 
 
 def default_config_path() -> Optional[Path]:
