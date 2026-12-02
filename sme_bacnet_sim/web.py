@@ -36,6 +36,9 @@ from .undo import bulk_action, capture_device, restore_device
 from .xlsx import SCHEMA
 
 STATIC = Path(__file__).parent / "static"
+#: Placeholder in ``static/index.html`` replaced by the product version: ``?v=`` cache busting of the product's own
+#: assets (sme-sim-common's ``GET /`` only substitutes the common version).
+PRODUCT_VERSION_TOKEN = "__SME_BACNET_SIM_VERSION__"
 
 
 class WriteReq(BaseModel):
@@ -432,10 +435,34 @@ async def behavior_apply_hook(engine: Engine, device_id: int, key: str, spec: Op
 
 def create_app(engine: Engine, *, manage_engine: bool = True):
     store = UndoStore()  # shared with sme-sim-common: device delete / import undo there, bulk point delete here
-    return make_base_app(engine, static_dir=STATIC, product_routers=[bacnet_router(engine, store)],
+    app = make_base_app(engine, static_dir=STATIC, product_routers=[bacnet_router(engine, store)],
                          title="SME BACnetSim", version=__version__, config_model=SimConfig,
                          xlsx=SCHEMA, templates=REGISTRY, devices_attr="devices", device_key="device_id",
                          key_type=int, create_hook=create_hook, duplicate_hook=duplicate_hook,
                          simulation_hook=simulation_hook, import_hooks=IMPORT_HOOKS, manage_engine=manage_engine,
                          undo_store=store, device_capture_hook=capture_device, device_restore_hook=restore_device,
                          behavior_apply_hook=behavior_apply_hook)
+    _product_version_index(app)
+    return app
+
+
+def _product_version_index(app) -> None:
+    """Wrap sme-sim-common's ``GET /`` so the page also gets :data:`PRODUCT_VERSION_TOKEN` replaced by the product
+    version; an upgrade then changes the ``/static/...?v=`` URLs and the browser fetches the new app.js / style.css
+    (#36). The page itself is already served with ``Cache-Control: no-cache``."""
+    from starlette.responses import HTMLResponse
+    from starlette.routing import Route
+
+    for route in app.router.routes:
+        if isinstance(route, Route) and route.path == "/" and "GET" in (route.methods or ()):
+            common_index = route.endpoint
+
+            async def index(request):
+                resp = await common_index(request)
+                if not isinstance(resp, HTMLResponse):
+                    return resp
+                html = resp.body.decode("utf-8").replace(PRODUCT_VERSION_TOKEN, __version__)
+                return HTMLResponse(html, headers={"Cache-Control": resp.headers.get("cache-control", "no-cache")})
+
+            app.router.routes.insert(0, Route("/", index, methods=["GET"]))
+            return
