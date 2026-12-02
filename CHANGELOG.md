@@ -47,6 +47,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and import (#45).
 - `.json` config: undoing a device delete (directly or after other edits) restores the device with its original
   key order (#46).
+- Starting with a command line network override (`--ip`, `--bacnet-port`, `--foreign-bbmd`, `--foreign-ttl`) no
+  longer marks the config as unsaved or makes Save rewrite the whole file without its comments: the override
+  applies to the running stack only, and the file keeps its own network values (#51).
+- Applying the network settings dialog keeps the comments inside the `network:` block: only the changed keys are
+  rewritten, in the file and in the running config text (#52).
+- Changing the BACnet port no longer leaves the previous port taken: a port that was still being bound (e.g. held
+  by another program at start) is no longer grabbed after the rebind and held until the simulator exits (#54).
+- A BACnet/IP port held by another program is now an error instead of a bind retried every second in the
+  background: start exits with the address and the reason, and the network settings dialog, `PUT /api/config` and
+  imports answer 400 and keep the running binding, the config and the file (#55). This includes another program
+  that shares ports with SO_REUSEPORT (e.g. a second simulator on the same address and port on Linux / macOS).
 
 ## [0.7.2] - 2026-12-02
 
