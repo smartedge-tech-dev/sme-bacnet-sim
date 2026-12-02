@@ -6,9 +6,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-02
+
+### Changed
+- Saving the configuration keeps the file's comments, key order, quoting and flow / block style, and no longer
+  writes out default values: a change from the web UI (object or device edit, behavior, schedule, delete, undo,
+  paste, Excel / EDE import) is merged into the current text so only the changed lines differ (#40). Devices are
+  matched by `device_id` and objects by `name`; pausing or changing the time scale does not mark the config as
+  unsaved. A config file with CRLF line ends or a UTF-8 BOM keeps them when saved, also when the network settings
+  are written back. Requires sme-sim-common 1.5.1 (`sme-sim-common[xlsx]>=1.5.1,<2`); the Windows exe and Linux
+  archive bundle it. Known limit: undoing a device delete brings the device back without the comments it had.
+
 ### Fixed
 - After an upgrade the browser no longer keeps using the cached `app.js` / `style.css` / UI translations: the
   page now loads them with `?v=<version>`, so a new version is fetched without a forced reload (#36).
+
+### Internal
+- CI runs once per pull request: push builds run only for `main` (#37), and a new push cancels the CI run still
+  in progress for the same pull request (concurrency).
 
 ## [0.7.1] - 2026-12-02
 
