@@ -837,12 +837,14 @@ class BuildError(ConfigTextError):
     """A config that validates but whose objects cannot be built (``"<device>/<object>: <reason>"``, #43)."""
 
 
-def locate_build_error(message: str, data: Any) -> tuple:
+def locate_build_error(message: str, data: Any) -> Any:
     """sme-sim-common ``config_errors["locate"]``: the config location (``("devices", i[, "objects", j])``) of a
-    build error ``"<device>: ..."`` / ``"<device>/<object>: ..."``, so the error gets its path and line (#43).
-    An object of a template (not in ``objects``) is located at its device; unknown messages at nothing."""
+    build error ``"<device>: ..."`` / ``"<device>/<object>: ..."``, so the error gets its path and line (#43),
+    as ``{"loc": loc, "message": text}`` (sme-sim-common#58) with the owner prefix the path already says dropped
+    (#45): ``"D1/AV2: bad"`` at ``devices[D1].objects[AV2]`` shows ``"bad"``, at ``devices[D1]`` (an object of a
+    template, not in ``objects``) ``"AV2: bad"``. Unknown messages are located at nothing (``()``)."""
     devs = data.get("devices") if isinstance(data, dict) else None
-    found: tuple = ()
+    found: Any = ()
     for i, d in enumerate(devs if isinstance(devs, list) else []):
         name = d.get("name") if isinstance(d, dict) else None
         if name is None:
@@ -854,10 +856,10 @@ def locate_build_error(message: str, data: Any) -> tuple:
             for j, o in enumerate(objs if isinstance(objs, list) else []):
                 oname = o.get("name") if isinstance(o, dict) else None
                 if oname is not None and rest.startswith(f"{oname}: "):
-                    return ("devices", i, "objects", j)
-            found = found or ("devices", i)
+                    return {"loc": ("devices", i, "objects", j), "message": rest[len(str(oname)) + 2:]}
+            found = found or {"loc": ("devices", i), "message": rest}
         elif message.startswith(name + ": ") and not found:
-            found = ("devices", i)
+            found = {"loc": ("devices", i), "message": message[len(name) + 2:]}
     return found
 
 
