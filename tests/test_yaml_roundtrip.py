@@ -209,6 +209,21 @@ def test_bulk_delete_edit_undo_copies_the_old_lines(tmp_path):
         assert _same(engine.config_text, engine.config)
 
 
+def test_device_delete_edit_undo_restores_the_block(tmp_path):
+    """sme-sim-common#52: another device changed since the delete; the deleted device comes back as written,
+    its comment lines and the blank line above included, and only the other edit differs."""
+    with _client(tmp_path) as (engine, client):
+        r = client.delete("/api/devices/1004").json()
+        sp = next(p for p in engine.devices[1100].points if p.cfg.name == "Speed")
+        engine.set_behavior(1100, sp.key, {"type": "follow", "target": "PumpStatus * SpeedCmd", "tau": 7,
+                                           "noise": 0.2})
+        assert client.post(f"/api/undo/{r['undo']}").status_code == 200
+        diff = _changed(DEMO_TEXT, engine.config_text)
+        assert len(diff) == 2 and "tau: 7" in diff[1], diff
+        assert _comments(engine.config_text) == _comments(DEMO_TEXT)
+        assert _same(engine.config_text, engine.config)
+
+
 def test_render_config_text_takes_a_donor():
     """sme-sim-common#28: a list item that comes back is copied from the donor text with its comment lines."""
     import yaml
@@ -220,7 +235,7 @@ def test_render_config_text_takes_a_donor():
     assert engine.render_config_text(raw) != DEMO_TEXT  # without the donor the comments of 1004 are lost
     out = engine.render_config_text(raw, donor=DEMO_TEXT)
     assert _comments(out) == _comments(DEMO_TEXT)
-    assert all(not ln[1:].strip() for ln in _changed(DEMO_TEXT, out))  # at most the blank separator line
+    assert out == DEMO_TEXT  # the blank separator line above comes back too (sme-sim-common#52)
 
 
 PERSIST_TEXT = """# runtime persistence keeps the comments (#42)
