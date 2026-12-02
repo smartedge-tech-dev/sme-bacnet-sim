@@ -1,6 +1,6 @@
 """BACnet network settings from the UI (#6): validation, live rebind and write-back of the network section.
 
-Uses BACnet ports 47940-47943, 47947 and virtual network 240 so it does not clash with a running simulator or other tests.
+Uses BACnet ports 47940-47943, 47947-47949 and virtual network 240 so it does not clash with a running simulator or other tests.
 """
 
 import asyncio
@@ -236,3 +236,31 @@ def test_write_network_section_keeps_crlf_and_bom(tmp_path):
     saved = j.read_bytes()
     assert saved.startswith(b"\xef\xbb\xbf") and saved.count(b"\n") == saved.count(b"\r\n")
     assert json.loads(saved.decode("utf-8-sig"))["network"]["port"] == 47941
+
+
+def test_rebind_releases_a_port_still_binding():
+    """#54: the stack started on a port another program holds (bacpypes3 keeps retrying the bind); after a rebind
+    elsewhere that port must stay free when the other program lets it go, not be taken by a leftover retry."""
+    asyncio.run(_releases_busy_port())
+
+
+async def _releases_busy_port():
+    ip = detect_ip().split("/")[0]
+    holder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    holder.bind((ip, 47948))
+    engine = Engine(load_file_text(CONFIG.replace("port: 47940", "port: 47948")))
+    try:
+        await engine.start()
+        await asyncio.sleep(0.2)
+        await apply_network(engine, _net(engine, port=47949))
+        holder.close()
+        await asyncio.sleep(1.5)  # bacpypes3 retries a failed bind every second
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.bind((ip, 47948))  # WinError 10048 / EADDRINUSE before the fix
+        finally:
+            probe.close()
+        assert engine.bind_address.endswith(":47949")
+    finally:
+        holder.close()
+        await engine.stop()
