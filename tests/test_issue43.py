@@ -92,9 +92,9 @@ def test_build_error_has_path_and_line(tmp_path):
 
 def test_locate_build_error():
     data = {"devices": [{"name": "D1", "objects": [{"name": "AV1"}]}, {"name": "D1x"}]}
-    assert locate_build_error("D1/AV1: bad", data) == ("devices", 0, "objects", 0)
-    assert locate_build_error("D1/T5: from a template", data) == ("devices", 0)
-    assert locate_build_error("D1x: bad", data) == ("devices", 1)
+    assert locate_build_error("D1/AV1: bad", data) == {"loc": ("devices", 0, "objects", 0), "message": "bad"}
+    assert locate_build_error("D1/T5: from a template", data) == {"loc": ("devices", 0), "message": "T5: from a template"}
+    assert locate_build_error("D1x: bad", data) == {"loc": ("devices", 1), "message": "bad"}
     assert locate_build_error("something else", data) == ()
 
 
