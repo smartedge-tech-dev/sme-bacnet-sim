@@ -84,3 +84,25 @@ def test_reload_from_text_keeps_override(tmp_path, monkeypatch):
         finally:
             await engine.stop()
     asyncio.run(run())
+
+
+def test_network_dialog_after_override(tmp_path, monkeypatch):
+    """#51 x #52: the dialog shows and saves the running settings; they replace the override, only the changed
+    network lines of the file differ and the config is not unsaved."""
+    path, engine = _start(tmp_path, monkeypatch, "--bacnet-port", "47945")
+
+    async def run():
+        await engine.start()
+        try:
+            data = {**engine.config.network.model_dump(exclude_none=True), "port": 47946}
+            res = await apply_network(engine, data)
+            assert res["saved"] == str(path) and engine.bind_address.endswith(":47946")
+            assert engine.cli_network == {} and not engine.dirty
+            saved = path.read_text(encoding="utf-8")
+            assert _changed(CONFIG, saved) == ["-  port: 47944           # file port",
+                                               "+  port: 47946           # file port"]
+            assert engine.config_text == saved
+        finally:
+            await engine.stop()
+    detect_ip()
+    asyncio.run(run())

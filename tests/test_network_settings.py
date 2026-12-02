@@ -1,6 +1,6 @@
 """BACnet network settings from the UI (#6): validation, live rebind and write-back of the network section.
 
-Uses BACnet ports 47940-47943 and virtual network 240 so it does not clash with a running simulator or other tests.
+Uses BACnet ports 47940-47943, 47947 and virtual network 240 so it does not clash with a running simulator or other tests.
 """
 
 import asyncio
@@ -54,8 +54,52 @@ def test_write_network_section_unusual_layout_falls_back(tmp_path):
     p = tmp_path / "flow.yaml"
     p.write_text("{network: {port: 1}, devices: []}\n", encoding="utf-8")
     write_network_section(p, NetworkConfig(port=2))
-    assert yaml.safe_load(p.read_text(encoding="utf-8")) == {"network": NetworkConfig(port=2).model_dump(
-        exclude_none=True), "devices": []}
+    assert yaml.safe_load(p.read_text(encoding="utf-8")) == {"network": {"port": 2}, "devices": []}
+    assert load_file(p).network == NetworkConfig(port=2)  # defaults are not spelled out (#52)
+
+
+def _changed(a: str, b: str):
+    import difflib
+    return [d for d in difflib.unified_diff(a.splitlines(), b.splitlines(), lineterm="", n=0)
+            if d[:1] in "+-" and not d.startswith(("+++", "---"))]
+
+
+def test_write_network_section_changes_only_the_changed_keys(tmp_path):
+    """#52: the comments inside the network block stay and only the changed line differs (YAML and JSON)."""
+    p = tmp_path / "c.yaml"
+    p.write_text(CONFIG, encoding="utf-8")
+    net = load_file(p).network.model_copy(update={"port": 47943})
+    write_network_section(p, net)
+    assert _changed(CONFIG, p.read_text(encoding="utf-8")) == ["-  port: 47940", "+  port: 47943"]
+    assert load_file(p).network == net
+
+    j = tmp_path / "c.json"
+    original = json.dumps({"network": {"ip": "auto", "port": 47940, "virtual_network": 240},
+                           "devices": [{"device_id": 2401, "name": "AC-1", "template": "split_ac"}]}, indent=2) + "\n"
+    j.write_text(original, encoding="utf-8")
+    net = load_file(j).network.model_copy(update={"port": 47943})
+    write_network_section(j, net)
+    saved = j.read_text(encoding="utf-8")
+    assert _changed(original, saved) == ['-    "port": 47940,', '+    "port": 47943,']
+    assert load_file(j).network == net
+
+
+def test_apply_network_keeps_comments_in_config_text(tmp_path):
+    asyncio.run(_keeps_comments(tmp_path))
+
+
+async def _keeps_comments(tmp_path):
+    path = tmp_path / "sim.yaml"
+    path.write_text(CONFIG, encoding="utf-8")
+    engine = Engine(load_file(path), config_path=str(path), config_text=CONFIG)
+    await engine.start()
+    try:
+        await apply_network(engine, _net(engine, port=47947))
+        expected = ["-  port: 47940", "+  port: 47947"]
+        assert _changed(CONFIG, path.read_text(encoding="utf-8")) == expected
+        assert _changed(CONFIG, engine.config_text) == expected and not engine.dirty
+    finally:
+        await engine.stop()
 
 
 def test_parse_ifconfig():
