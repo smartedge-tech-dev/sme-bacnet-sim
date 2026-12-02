@@ -143,7 +143,10 @@ def check_ip(ip: str, interfaces: List[Dict[str, Any]]) -> None:
 
 
 def check_port_free(ip: str, port: int) -> None:
-    """Try to bind the BACnet/IP UDP port; raises ValueError when another program holds it."""
+    """Try a plain bind (no SO_REUSEADDR / SO_REUSEPORT) of the BACnet/IP UDP port; raises ValueError when another
+    program holds it. bacpypes3 binds with SO_REUSEPORT off Windows, so a probe with it would pass next to another
+    program that also set it (e.g. a second bacpypes3 simulator) and both would share the port: the plain bind fails
+    then too. The address the running stack holds itself is not probed (Engine.check_bind, apply_network)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.bind((_host(ip), port))
@@ -175,6 +178,7 @@ async def apply_network(engine: Any, data: Dict[str, Any]) -> Dict[str, Any]:
     cur_ip, _, cur_port = engine.bind_address.rpartition(":")
     if (new_ip, str(net.port)) != (_host(cur_ip), cur_port):  # our own socket holds the current address
         check_port_free(new_ip, net.port)
+    old_cli = dict(getattr(engine, "cli_network", None) or {})
     if hasattr(engine, "set_cli_network"):  # the settings applied here replace the command line overrides (#51)
         engine.set_cli_network({})
     try:  # keep the comments of the running config text; only the changed network keys differ (#52)
@@ -182,7 +186,12 @@ async def apply_network(engine: Any, data: Dict[str, Any]) -> Dict[str, Any]:
     except ValueError:
         text = None
     was_clean = not getattr(engine, "dirty", True)
-    await engine.reload(cfg, text)
+    try:
+        await engine.reload(cfg, text)
+    except Exception:
+        if hasattr(engine, "set_cli_network"):  # rejected (e.g. the port was taken meanwhile, #55): nothing changes
+            engine.set_cli_network(old_cli)
+        raise
     saved, save_error = None, None
     if engine.config_path:
         try:

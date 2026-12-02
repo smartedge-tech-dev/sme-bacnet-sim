@@ -1120,7 +1120,13 @@ class Engine:
 
     async def start(self) -> None:
         async with self._lock:
+            self.check_bind(self.config)
             self._build(self.config, self._prepare(self.config))
+            try:
+                await self._await_bind()
+            except ValueError:
+                self._teardown()
+                raise
         self._stopping = False
         self._task = asyncio.create_task(self._run())
 
@@ -1253,6 +1259,38 @@ class Engine:
         elif link is not None:
             link._stop_tracking_registration()
 
+    # ---- BACnet/IP port binding (#55)
+
+    BIND_TIMEOUT = 0.5  # s; bacpypes3 retries a failed bind only after 1 s, a free port binds within milliseconds
+
+    def check_bind(self, config: SimConfig) -> None:
+        """Raise ValueError (naming ip:port and the reason) when the BACnet/IP UDP port of ``config`` is held by
+        another program; bacpypes3 would otherwise retry the bind every second in the background forever (#55).
+        The address the running stack already holds is not probed: that socket is our own."""
+        from .netsettings import _host, check_port_free
+
+        net = config.network
+        ip = _host(detect_ip() if net.ip == "auto" else with_prefix(net.ip))
+        cur_ip, _, cur_port = self.bind_address.rpartition(":")
+        if self.router_app is not None and (ip, str(net.port)) == (_host(cur_ip), cur_port):
+            return
+        check_port_free(ip, net.port)
+
+    async def _await_bind(self) -> None:
+        """Wait for the first bind of the BACnet/IP port; still pending means bacpypes3 is retrying because the
+        port is held (taken after :meth:`check_bind` probed it): raise ValueError then (#55)."""
+        tasks = []
+        for link in (self.router_app.link_layers.values() if self.router_app else ()):
+            server_tasks = getattr(getattr(link, "server", None), "_transport_tasks", None)
+            if server_tasks:
+                tasks.append(server_tasks[0])  # the local endpoint (Linux also binds a broadcast one)
+        if not tasks:
+            return
+        _, pending = await asyncio.wait(tasks, timeout=self.BIND_TIMEOUT)
+        if pending:
+            raise ValueError(f"network.port: UDP {self.bind_address.split('/')[0]}:"
+                             f"{self.bind_address.rpartition(':')[2]} is in use or cannot be bound")
+
     @staticmethod
     def _close_pending_endpoints(app: Application) -> None:
         """bacpypes3's IPv4DatagramServer.close() closes only the transports already handed to it: an endpoint
@@ -1294,12 +1332,14 @@ class Engine:
         config = self._with_cli_network(config)
         runtimes = self.prepare_checked(config)  # validate before touching the running stack
         async with self._lock:
+            self.check_bind(config)  # a port held by another program: 400, the running stack is not touched (#55)
             old = self.config
             await self._unregister_foreign()
             self._teardown()
             await asyncio.sleep(0.3)  # let the UDP socket close before re-binding
             try:
                 self._build(config, runtimes)
+                await self._await_bind()
             except Exception as e:
                 self.log("error", f"reload failed, restoring previous config: {e}")
                 self._teardown()
