@@ -51,6 +51,9 @@ def started(monkeypatch):
         def set_cli_network(self, values):
             seen["cli_network"] = values
 
+        def check_bind(self, cfg):
+            pass
+
     monkeypatch.setattr(cli, "Engine", FakeEngine)
     monkeypatch.setattr(cli, "create_app", lambda engine: engine)
     monkeypatch.setattr(cli, "run_web", lambda app, args, name: None)

@@ -164,6 +164,11 @@ def main(argv=None) -> int:
 
     engine = Engine(cfg, config_path=path, config_text=text)
     engine.set_cli_network(overrides)
+    try:  # a BACnet port held by another program: fail now instead of bacpypes3 retrying forever (#55)
+        engine.check_bind(cfg)
+    except ValueError as e:
+        print(f"BACnet port error: {e}", file=sys.stderr)
+        return 1
     print_banner()
     run_web(create_app(engine), args, name="SME BACnetSim")
     return 0

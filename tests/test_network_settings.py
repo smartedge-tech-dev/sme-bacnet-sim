@@ -238,9 +238,12 @@ def test_write_network_section_keeps_crlf_and_bom(tmp_path):
     assert json.loads(saved.decode("utf-8-sig"))["network"]["port"] == 47941
 
 
-def test_rebind_releases_a_port_still_binding():
-    """#54: the stack started on a port another program holds (bacpypes3 keeps retrying the bind); after a rebind
-    elsewhere that port must stay free when the other program lets it go, not be taken by a leftover retry."""
+def test_rebind_releases_a_port_still_binding(monkeypatch):
+    """#54: a bind to a port another program holds is still being retried by bacpypes3 when the stack is torn
+    down; that port must stay free when the other program lets it go, not be taken by a leftover retry.  Since #55
+    the stack never keeps running on such a port: the probe is skipped here so the bind is really attempted."""
+    import sme_bacnet_sim.netsettings as ns
+    monkeypatch.setattr(ns, "check_port_free", lambda ip, port: None)
     asyncio.run(_releases_busy_port())
 
 
@@ -250,9 +253,8 @@ async def _releases_busy_port():
     holder.bind((ip, 47948))
     engine = Engine(load_file_text(CONFIG.replace("port: 47940", "port: 47948")))
     try:
-        await engine.start()
-        await asyncio.sleep(0.2)
-        await apply_network(engine, _net(engine, port=47949))
+        with pytest.raises(ValueError, match="47948 is in use"):
+            await engine.start()  # the first bind did not succeed: the stack is torn down (#55)
         holder.close()
         await asyncio.sleep(1.5)  # bacpypes3 retries a failed bind every second
         probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -260,7 +262,7 @@ async def _releases_busy_port():
             probe.bind((ip, 47948))  # WinError 10048 / EADDRINUSE before the fix
         finally:
             probe.close()
-        assert engine.bind_address.endswith(":47949")
+        assert engine.router_app is None
     finally:
         holder.close()
         await engine.stop()
