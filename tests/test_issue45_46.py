@@ -59,6 +59,5 @@ def test_json_delete_undo_keeps_key_order():
     assert _undo_order(False) == ["name", "device_id", "description"]
 
 
-@pytest.mark.xfail(strict=True, reason="sme-sim-common#57: donor item key order not kept after other edits")
 def test_json_delete_edit_undo_keeps_key_order():
     assert _undo_order(True) == ["name", "device_id", "description"]
