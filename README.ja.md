@@ -116,6 +116,8 @@ Not supported：Read-Property-Multiple やセグメンテーション対応の�
 
 **未保存の変更**：設定の変更（デバイス・オブジェクトの追加 / 削除 / 編集、設定テキスト、インポート、ビヘイビア、スケジュール内容など設定に保持されるクライアントからの書き込み）があると、ヘッダーに *未保存* マーカーが表示され、*設定を保存* が有効になります（マーカーのクリックでも保存）。未保存の変更があるままページを閉じる / 再読み込みすると確認されます。シミュレーション値や Present_Value への書き込みは実行時の状態なので対象外です。ネットワーク設定の *適用* は自分のセクションを直接書き込むため、保存済みの設定は保存済みのままです。
 
+**保存はファイルの体裁を保ちます**：*保存* は設定の変更（Web UI での編集、ビヘイビア、スケジュール / カレンダー / Notification Class の編集、削除とその元に戻す、貼り付け、Excel / EDE インポート、BACnet クライアントによる CreateObject / DeleteObject）を設定ファイルの現在のテキストにマージするため、コメント、キーの順序、クォート、フロー / ブロックスタイルはそのままで、変更した行だけが変わります。デフォルト値は書き出されません。`.json` の設定は JSON のまま保存されます（NaN、無限大、文字列以外のキーなど JSON で表せない設定は 400 で拒否されます）。CRLF 改行と UTF-8 BOM は、ネットワーク設定の書き戻しでも保たれます。一時停止やタイムスケールの変更は設定の変更ではなく、変更していない Excel エクスポートをインポートしても未保存になりません。`--ip` などのコマンドラインオプションで上書きして起動した場合、次の保存はテキスト全体を書き直し、コメントは失われます。設定ファイルなしで起動した場合、ヘッダーのマーカーは *ファイル未保存* と表示されます。
+
 ### Docker
 
 ```bash
@@ -702,6 +704,12 @@ SME BACnetSim は EDE ファイル（B.I.G.-EU Engineering Data Exchange、レ�
   作成されます。Notification Class はデフォルトの優先度・受信先なしでインポートされます（EDE にはそのための列がありません）。
   その他のアラーム設定（deadband、time delay、バイナリ / マルチステートのアラーム値）は EDE では引き継がれません。
 
+- **チェック**: 数値のセル（`present-value-default`、`min-present-value`、`max-present-value`、`hi-limit`、
+  `low-limit`、`unit` など）が空でなく読み取れない場合、インポートは失敗します（400、何も適用されません）。
+  エラーには CSV ファイル名、行、列が示されます（*インポート結果* ダイアログではシート列にファイル名）。
+  binary オブジェクトの present value は `0`、`1`、`true`、`false`、`on`、`off`、`active`、`inactive` または
+  数値のみ受け付けます。
+
 ### Excel ポイントリスト
 
 ファイル → **空の Excel テンプレートをダウンロード**（`GET /api/config/xlsx-template`）で空の `.xlsx` ポイントリスト、
@@ -794,15 +802,15 @@ SME BACnetSim は EDE ファイル（B.I.G.-EU Engineering Data Exchange、レ�
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/bulk` | `{"action": "write", "keys": ["analog-value:1", ...], "value": 21, "priority": 8}`。`action` = `write` / `relinquish`（`priority`）/ `oos`（`out_of_service`）/ `delete` / `behavior`（`behavior`）。合わないポイントはスキップ: `{"done": [キー], "skipped": [{key, name, reason}], "undo": トークンまたは null}`（delete 後に `undo`） |
 | POST | `/api/undo/{token}` | デバイス削除（`DELETE /api/devices/{id}` は `{"ok": true, "undo": トークン}` を返す）、インポート（`POST /api/config/import` も `undo` を返す）、一括ポイント削除を元に戻す: `{"ok": true, "runtime_restored": bool}`。デバイスは値ごと元のリスト位置に戻ります（その ID が再使用されていれば 409）。インポートの取り消しはインポート前の設定テキストに戻します（その後に設定が変わっていれば 409）。一括ポイント削除は `restored` を返し、名前 / ID が再使用されたポイントは `conflicts` に列挙。トークンは 1 回限りで 2 分後に失効（404） |
-| PUT | `/api/devices/{id}/points/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` または `{"yaml": "type: ramp\ntarget: SetPoint"}`。`null` / `{"type": "none"}` で解除。`GET /api/behaviors` のスキーマで検証され、即時反映され、設定に保持されます（未保存の変更）。0.6 のパス `/api/devices/{id}/objects/{type:instance}/behavior` も引き続き使えます（非推奨） |
+| PUT | `/api/devices/{id}/points/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` または `{"yaml": "type: ramp\ntarget: SetPoint"}`。`null` / `{"type": "none"}` で解除。`GET /api/behaviors` のスキーマで検証され（未知のパラメータ、有限でない数値、`sine.period <= 0`、`min > max` は 400）、即時反映され、設定に保持されます（未保存の変更）。0.6 のパス `/api/devices/{id}/objects/{type:instance}/behavior` も引き続き使えます（非推奨） |
 | GET | `/api/behaviors` | `{"types": [{type, params: [{name, kind, default, required, min, max, choices, path}]}], "editable": true}`: behavior の種類とパラメータ（sme-sim-common） |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | オブジェクトのアラームの未確認遷移をすべて acknowledge |
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}`（または `disable` / `disable-initiation`） |
-| POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（すべて任意。タイムゾーンなしの時刻 = ローカル） |
-| GET/PUT | `/api/config` | 設定全体（PUT は YAML または JSON テキストを受け付けます） |
-| POST | `/api/config/save` | 稼働中の設定を `-c` のファイルへ書き込み（`-c` なしの場合はデフォルトの設定ファイル、クイックスタート参照。それもなければ 400）。`{ok, path}` を返す |
+| POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（すべて任意。タイムゾーンなしの時刻 = ローカル）。`running` は JSON の真偽値、`time_scale` は JSON の数値でなければ 400 |
+| GET/PUT | `/api/config` | 設定全体（PUT は YAML または JSON テキストを受け付けます）。空・空白だけ・コメントだけのテキスト、2 回書かれたキー（行番号付き。そのようなファイルは起動時にも読み込まれません）、未知のビヘイビアパラメータ（did-you-mean のヒント付き）、有限でない数値、`sine.period <= 0`、`min > max` は 400 で、稼働中の設定は保持されます。構築エラーはデバイス / オブジェクトと設定内の行を示します |
+| POST | `/api/config/save` | 稼働中の設定を `-c` のファイルへ書き込み（`-c` なしの場合はデフォルトの設定ファイル、クイックスタート参照。それもなければ 400）。`{ok, path}` を返す。変更はファイルのテキストにマージされます（コメントと体裁を保持、`.json` は JSON のまま） |
 | GET/PUT | `/api/network` | ネットワーク設定とローカルの IPv4 インターフェース（`{network, bind, config_path, interfaces}`）。PUT `{ip, port, network_number, virtual_network, mode, router, foreign_device}` で検証・再バインドし、`network:` セクションを書き戻します → `{ok, bind, saved, save_error}` |
-| POST | `/api/config/import` | multipart アップロード: YAML / JSON / Excel（`.xlsx`）ファイル 1 つ、または EDE の CSV ファイル / zip（フィールド `file`、複数指定可） |
+| POST | `/api/config/import` | multipart アップロード: YAML / JSON / Excel（`.xlsx`）ファイル 1 つ、または EDE の CSV ファイル / zip（フィールド `file`、複数指定可）。それ以外のファイル形式は 400 `unsupported file type` |
 | GET | `/api/config/export?format=yaml\|json\|ede` | ダウンロード（`ede` = メイン CSV + ステートテキスト CSV の zip。Excel は `GET /api/config/xlsx`） |
 | GET | `/api/config/xlsx` | 稼働中の設定を Excel ポイントリストとしてダウンロード |
 | GET | `/api/config/xlsx-template` | 空の Excel ポイントリストテンプレート |

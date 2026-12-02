@@ -11,15 +11,15 @@
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/bulk` | `{"action": "write", "keys": ["analog-value:1", ...], "value": 21, "priority": 8}`。`action` = `write` / `relinquish`（`priority`）/ `oos`（`out_of_service`）/ `delete` / `behavior`（`behavior`）。合わないポイントはスキップ: `{"done": [キー], "skipped": [{key, name, reason}], "undo": トークンまたは null}`（delete 後に `undo`） |
 | POST | `/api/undo/{token}` | デバイス削除（`DELETE /api/devices/{id}` は `{"ok": true, "undo": トークン}` を返す）、インポート（`POST /api/config/import` も `undo` を返す）、一括ポイント削除を元に戻す: `{"ok": true, "runtime_restored": bool}`。デバイスは値ごと元のリスト位置に戻ります（その ID が再使用されていれば 409）。インポートの取り消しはインポート前の設定テキストに戻します（その後に設定が変わっていれば 409）。一括ポイント削除は `restored` を返し、名前 / ID が再使用されたポイントは `conflicts` に列挙。トークンは 1 回限りで 2 分後に失効（404） |
-| PUT | `/api/devices/{id}/points/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` または `{"yaml": "type: ramp\ntarget: SetPoint"}`。`null` / `{"type": "none"}` で解除。`GET /api/behaviors` のスキーマで検証され、即時反映され、設定に保持されます（未保存の変更）。0.6 のパス `/api/devices/{id}/objects/{type:instance}/behavior` も引き続き使えます（非推奨） |
+| PUT | `/api/devices/{id}/points/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` または `{"yaml": "type: ramp\ntarget: SetPoint"}`。`null` / `{"type": "none"}` で解除。`GET /api/behaviors` のスキーマで検証され（未知のパラメータ、有限でない数値、`sine.period <= 0`、`min > max` は 400）、即時反映され、設定に保持されます（未保存の変更）。0.6 のパス `/api/devices/{id}/objects/{type:instance}/behavior` も引き続き使えます（非推奨） |
 | GET | `/api/behaviors` | `{"types": [{type, params: [{name, kind, default, required, min, max, choices, path}]}], "editable": true}`: behavior の種類とパラメータ（sme-sim-common） |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | オブジェクトのアラームの未確認遷移をすべて acknowledge |
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}`（または `disable` / `disable-initiation`） |
-| POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（すべて任意。タイムゾーンなしの時刻 = ローカル） |
-| GET/PUT | `/api/config` | 設定全体（PUT は YAML または JSON テキストを受け付けます） |
-| POST | `/api/config/save` | 稼働中の設定を `-c` のファイルへ書き込み（`-c` なしの場合はデフォルトの設定ファイル、クイックスタート参照。それもなければ 400）。`{ok, path}` を返す |
+| POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（すべて任意。タイムゾーンなしの時刻 = ローカル）。`running` は JSON の真偽値、`time_scale` は JSON の数値でなければ 400 |
+| GET/PUT | `/api/config` | 設定全体（PUT は YAML または JSON テキストを受け付けます）。空・空白だけ・コメントだけのテキスト、2 回書かれたキー（行番号付き。そのようなファイルは起動時にも読み込まれません）、未知のビヘイビアパラメータ（did-you-mean のヒント付き）、有限でない数値、`sine.period <= 0`、`min > max` は 400 で、稼働中の設定は保持されます。構築エラーはデバイス / オブジェクトと設定内の行を示します |
+| POST | `/api/config/save` | 稼働中の設定を `-c` のファイルへ書き込み（`-c` なしの場合はデフォルトの設定ファイル、クイックスタート参照。それもなければ 400）。`{ok, path}` を返す。変更はファイルのテキストにマージされます（コメントと体裁を保持、`.json` は JSON のまま） |
 | GET/PUT | `/api/network` | ネットワーク設定とローカルの IPv4 インターフェース（`{network, bind, config_path, interfaces}`）。PUT `{ip, port, network_number, virtual_network, mode, router, foreign_device}` で検証・再バインドし、`network:` セクションを書き戻します → `{ok, bind, saved, save_error}` |
-| POST | `/api/config/import` | multipart アップロード: YAML / JSON / Excel（`.xlsx`）ファイル 1 つ、または EDE の CSV ファイル / zip（フィールド `file`、複数指定可） |
+| POST | `/api/config/import` | multipart アップロード: YAML / JSON / Excel（`.xlsx`）ファイル 1 つ、または EDE の CSV ファイル / zip（フィールド `file`、複数指定可）。それ以外のファイル形式は 400 `unsupported file type` |
 | GET | `/api/config/export?format=yaml\|json\|ede` | ダウンロード（`ede` = メイン CSV + ステートテキスト CSV の zip。Excel は `GET /api/config/xlsx`） |
 | GET | `/api/config/xlsx` | 稼働中の設定を Excel ポイントリストとしてダウンロード |
 | GET | `/api/config/xlsx-template` | 空の Excel ポイントリストテンプレート |
@@ -39,4 +39,4 @@
 | POST | `/api/devices/{id}/text-message` | `{"message": "...", "address": "100:2", "priority": "normal", "message_class": 5, "confirmed": false}`（address の既定はグローバルブロードキャスト） |
 | POST | `/api/devices/{id}/life-safety/{type:instance}/state` | `{"state": "alarm"}`（Life Safety Point の Tracking_Value） |
 
-エラーは `{"detail": ..., "error": message}` を返します。インポート失敗時はトップレベルに `errors`（行ごとのメッセージ）も含まれます。
+エラーは `{"detail": ..., "error": message}` を返します。インポート失敗時はトップレベルに `errors`（行ごとのメッセージ）と `error_details`（`[{sheet, row, column, message, path, line}]`。Excel のシート、EDE の CSV ファイル名、または YAML / JSON 設定の場合は `config` と行番号）も含まれます。
