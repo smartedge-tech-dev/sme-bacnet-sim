@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same PR / branch cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}
@@ -13,14 +18,25 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.11", "3.12"]
-        include:
-          - os: macos-latest
-            python: "3.12"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+      - run: python -m pip install -r requirements.txt pytest httpx
+      - run: python -m pytest -q
+
+  # macOS runners queue for a long time, so macOS runs only on pushes to main
+  # (i.e. after a release PR is merged, before the tag is pushed).
+  test-macos:
+    if: github.event_name == 'push'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
           cache: pip
       - run: python -m pip install -r requirements.txt pytest httpx
       - run: python -m pytest -q
