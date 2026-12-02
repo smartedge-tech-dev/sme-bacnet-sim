@@ -12,11 +12,12 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
+import yaml
 from bacpypes3.errors import ExecutionError
 from sme_sim_common.undo import UndoConflict, UndoStore
 from sme_sim_common.yaml_merge import config_data
 
-from .config import BINARY_TYPES, MULTISTATE_TYPES, SimConfig
+from .config import BINARY_TYPES, MULTISTATE_TYPES, SimConfig, parse_text
 from .engine import Engine, Point
 
 _BIN_WORDS = {"0", "1", "true", "false", "on", "off", "active", "inactive"}
@@ -68,12 +69,13 @@ async def restore_all(engine: Engine, states: Dict[Tuple[int, str], Dict[str, An
 
 
 async def reload_keeping_values(engine: Engine, cfg: SimConfig,
-                                extra: Optional[Dict[Tuple[int, str], Dict[str, Any]]] = None) -> None:
+                                extra: Optional[Dict[Tuple[int, str], Dict[str, Any]]] = None,
+                                text: Optional[str] = None) -> None:
     """Reload ``cfg`` and put the run-time values of all points back (a reload alone resets them), plus ``extra``
-    (the values of the objects an undo brings back)."""
+    (the values of the objects an undo brings back). ``text``: the config text to keep (default: re-rendered)."""
     states = capture_all(engine)
     states.update(extra or {})
-    await engine.reload(cfg)
+    await engine.reload(cfg, text)
     await restore_all(engine, states)
 
 
@@ -88,6 +90,19 @@ def capture_device(engine: Engine, device_id: int) -> Dict[str, Any]:
 async def restore_device(engine: Engine, device_id: int, values: Dict[str, Any]) -> None:
     """sme-sim-common ``device_restore_hook``: put the values back once the undo reloaded the device."""
     await restore_all(engine, {(device_id, k): st for k, st in (values or {}).items()})
+
+
+def _raw_entries(text: Optional[str], device_id: int, name: str) -> Optional[List[Dict[str, Any]]]:
+    """The config entries of object ``name`` of a device as written in ``text`` (the text before a delete): put
+    back as they were, they equal the old lines and the merge copies those lines with their comments (#42)."""
+    try:
+        data = yaml.safe_load(text) if text else None
+    except yaml.YAMLError:
+        return None
+    devs = data.get("devices") if isinstance(data, dict) else None
+    d = next((x for x in devs or [] if isinstance(x, dict) and x.get("device_id") == device_id), None)
+    objs = d.get("objects") if isinstance(d, dict) else None
+    return [o for o in objs or [] if isinstance(o, dict) and o.get("name") == name] or None
 
 
 async def undo_points(engine: Engine, entry: Dict[str, Any]) -> Dict[str, Any]:
@@ -105,17 +120,28 @@ async def undo_points(engine: Engine, entry: Dict[str, Any]) -> Dict[str, Any]:
         if o["name"] in names or o["key"] in keys:
             conflicts.append({"name": o["name"], "reason": "name or object id is in use again"})
             continue
-        d["objects"] = [*d.get("objects", []), *o["entries"]]
+        d["objects"] = [*d.get("objects", []), *(_raw_entries(entry.get("text_before"), device_id, o["name"])
+                                                  or o["entries"])]
         if d.get("removed"):
             d["removed"] = [n for n in d["removed"] if n != o["name"]] or None
         restored.append(o["name"])
         extra[(device_id, o["key"])] = o["values"]
     if restored:
-        try:
-            cfg = SimConfig.model_validate(data)
-        except ValueError as e:  # pydantic ValidationError
-            raise UndoConflict(str(e)) from None
-        await reload_keeping_values(engine, cfg, extra)
+        before, after = entry.get("text_before"), entry.get("text_after")
+        if not conflicts and before is not None and engine.config_text == after:
+            # nothing changed since the delete: the text from before it comes back byte for byte (comments
+            # included, not dirty when it was saved), like the device / import undo of sme-sim-common (#42)
+            cfg = parse_text(before)
+            text = before
+        else:
+            try:
+                cfg = SimConfig.model_validate(data)
+            except ValueError as e:  # pydantic ValidationError
+                raise UndoConflict(str(e)) from None
+            # other edits since: keep them; the objects come back from their old lines (``donor``, #42). The data
+            # is rendered, not ``cfg``: the entries as written equal the donor's items, their validated form does not
+            text = engine.render_config_text(data, donor=before)
+        await reload_keeping_values(engine, cfg, extra, text)
         engine.log("config", f"device {device_id}: restored {', '.join(restored)} (undo)")
     return {"kind": "points", "device_id": device_id, "restored": restored, "conflicts": conflicts,
             "runtime_restored": bool(restored)}
@@ -152,6 +178,7 @@ async def bulk_action(engine: Engine, store: UndoStore, device_id: int, action: 
     done: List[str] = []
     skipped: List[Dict[str, str]] = []
     deleted: List[Dict[str, Any]] = []
+    text_before = engine.config_text  # for the undo of a delete (#42)
 
     def skip(k: str, reason: str) -> None:
         p = rt.by_key.get(k)
@@ -200,7 +227,8 @@ async def bulk_action(engine: Engine, store: UndoStore, device_id: int, action: 
     if deleted:
         engine.config_changed()  # the deletions are config changes (Save keeps them)
         engine.publish({"type": "reload"})
-        entry = {"device_id": device_id, "objects": deleted}
+        entry = {"device_id": device_id, "objects": deleted, "text_before": text_before,
+                 "text_after": engine.config_text}
         token = store.put(lambda: undo_points(engine, entry),
                           f"device {device_id}: deleted {', '.join(o['name'] for o in deleted)}")
     if skipped:

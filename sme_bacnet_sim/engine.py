@@ -913,13 +913,20 @@ class Engine:
         self.config_text = self.render_config_text(self.config)
         self._sync_dirty()
 
+    def yaml_normalize(self, data: Any) -> Any:
+        """sme-sim-common ``merge_yaml_text(normalize=)``: the validated view of a config, so that a value only
+        spelled differently by the model (``8`` read as ``8.0``, ``av`` as ``analog-value``) keeps the text as
+        written and only the nodes that really changed are rewritten (#42)."""
+        return SimConfig.model_validate(data).model_dump(mode="json", exclude_defaults=True)
+
     def render_config_text(self, config: SimConfig, base: Optional[str] = None,
-                           live: Optional[Any] = None) -> str:
-        """New ``config_text`` for ``config`` (sme-sim-common 1.5 ``render_config_text``, also used by its device
-        routes and imports): the fields that were set merged into ``base`` (default the current text), so comments,
-        key order and layout of unchanged nodes stay as they are (#40).  ``simulation.running`` / ``time_scale``
-        equal to the running values (``live``, default the engine's simulation settings) are run-time state and keep
-        the value of the text (or stay out of it)."""
+                           live: Optional[Any] = None, donor: Optional[str] = None) -> str:
+        """New ``config_text`` for ``config`` (sme-sim-common ``render_config_text``, also used by its device
+        routes, imports and undo): the fields that were set merged into ``base`` (default the current text), so
+        comments, key order and layout of unchanged nodes stay as they are (#40, #42).  ``simulation.running`` /
+        ``time_scale`` equal to the running values (``live``, default the engine's simulation settings) are run-time
+        state and keep the value of the text (or stay out of it).  ``donor``: an older text whose list items are
+        copied as written, comments included, when they come back (undo of a delete, sme-sim-common#28)."""
         if base is None:
             base = self.config_text or ""
         data = config_data(config)
@@ -942,7 +949,7 @@ class Engine:
                         del sim[k]
             if not sim and not (isinstance(parsed, dict) and "simulation" in parsed):
                 del data["simulation"]
-        return merge_yaml_text(base, data, self.yaml_identity_keys)
+        return merge_yaml_text(base, data, self.yaml_identity_keys, normalize=self.yaml_normalize, donor=donor)
 
     def log(self, kind: str, text: str) -> Dict[str, Any]:
         """Log a BACnet event of category ``kind`` (alarm, bacnet-write, config, error ...)."""
