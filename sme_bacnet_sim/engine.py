@@ -800,6 +800,7 @@ class Engine:
         # Text last written to (or read from) the config file; ``dirty`` = config_text differs from it.
         # None = the running config differs from the file in an unknown way (command line overrides).
         self.saved_text: Optional[str] = self.config_text
+        self._dirty_sent = False  # last broadcast {"type": "dirty"} value (sme-sim-common contract)
         self.devices: Dict[int, DeviceRuntime] = {}
         self.router_app: Optional[Application] = None
         self.bind_address: str = ""
@@ -858,24 +859,28 @@ class Engine:
         present-value writes are runtime state and never make the config dirty."""
         return self.saved_text is None or self.config_text != self.saved_text
 
+    def _sync_dirty(self) -> None:
+        """Broadcast ``{"type": "dirty", "dirty": bool}`` whenever the state differs from the last broadcast."""
+        dirty = self.dirty
+        if dirty != self._dirty_sent:
+            self._dirty_sent = dirty
+            self.publish({"type": "dirty", "dirty": dirty})
+
     def mark_saved(self) -> None:
-        """The running config text was written to the config file (POST /api/config/save)."""
-        was = self.dirty
+        """The running config text was written to the config file (POST /api/config/save; idempotent)."""
         self.saved_text = self.config_text
-        if was:
-            self.publish({"type": "dirty", "dirty": False})
+        self._sync_dirty()
 
     def mark_dirty(self) -> None:
         """The running config differs from the file although the text was not edited (command line overrides)."""
         self.saved_text = None
+        self._sync_dirty()
 
     def config_changed(self) -> None:
         """The config objects were changed in place (runtime persistence, CreateObject / DeleteObject, bulk delete):
         re-dump the config text so that Save writes the change, and broadcast a dirty-state change."""
-        was = self.dirty
         self.config_text = dump_yaml(self.config)
-        if self.dirty != was:
-            self.publish({"type": "dirty", "dirty": self.dirty})
+        self._sync_dirty()
 
     def log(self, kind: str, text: str) -> Dict[str, Any]:
         """Log a BACnet event of category ``kind`` (alarm, bacnet-write, config, error ...)."""
@@ -1131,6 +1136,7 @@ class Engine:
                 raise
             self.config_text = text if text is not None else dump_yaml(config)
         self.publish({"type": "reload"})
+        self._sync_dirty()
 
     async def stop(self) -> None:
         if self._task:

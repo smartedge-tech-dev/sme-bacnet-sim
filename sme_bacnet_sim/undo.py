@@ -1,26 +1,22 @@
-"""Bulk point actions and a minimal undo for deletions (web UI, issue #23).
+"""Bulk point actions and the BACnet parts of the undo for deletions (web UI, issue #23).
 
 ``bulk_action`` runs one action (write / relinquish / oos / delete / behavior) on many points of a device; points
-the action does not fit are skipped and reported, the rest still happen. A bulk point delete and a device delete
-(``DELETE /api/devices/{id}``, see :class:`UndoTracker`) leave an undo entry: the deleted config fragment plus the
-run-time values (present value or priority array, out-of-service). ``POST /api/undo/{token}`` puts it back. There is
-no undo stack: entries expire after :data:`UNDO_TTL` seconds and only the last :data:`UNDO_MAX` are kept.
+the action does not fit are skipped and reported, the rest still happen. A bulk point delete leaves an entry in
+sme-sim-common's :class:`~sme_sim_common.undo.UndoStore` (the deleted config fragment plus the run-time values:
+present value or priority array, out-of-service); ``POST /api/undo/{token}`` (a sme-sim-common route) puts it back.
+The device delete undo is sme-sim-common's; :func:`capture_device` / :func:`restore_device` are its hooks that keep
+the deleted device's run-time values.
 """
 
 from __future__ import annotations
 
-import json
-import secrets
-import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from bacpypes3.errors import ExecutionError
+from sme_sim_common.undo import UndoConflict, UndoStore
 
 from .config import BINARY_TYPES, MULTISTATE_TYPES, SimConfig
 from .engine import Engine, Point
-
-UNDO_TTL = 120.0  # seconds an undo entry stays valid on the server (the web UI offers it for 10 s)
-UNDO_MAX = 20
 
 _BIN_WORDS = {"0", "1", "true", "false", "on", "off", "active", "inactive"}
 _PV_CHOICES = ("real", "enumerated", "unsigned", "integer", "boolean", "double")
@@ -82,67 +78,24 @@ async def reload_keeping_values(engine: Engine, cfg: SimConfig,
 
 # ---- undo entries
 
-class UndoStore:
-    def __init__(self) -> None:
-        self._entries: Dict[str, Tuple[float, Dict[str, Any]]] = {}
-
-    def put(self, entry: Dict[str, Any]) -> str:
-        now = time.monotonic()
-        self._entries = {k: v for k, v in self._entries.items() if v[0] > now}
-        while len(self._entries) >= UNDO_MAX:
-            self._entries.pop(next(iter(self._entries)))
-        token = secrets.token_hex(8)
-        self._entries[token] = (now + UNDO_TTL, entry)
-        return token
-
-    def pop(self, token: str) -> Optional[Dict[str, Any]]:
-        item = self._entries.pop(token, None)
-        return item[1] if item and item[0] > time.monotonic() else None
-
-
-def used_device_ids(engine: Engine) -> set:
-    cfg = engine.config
-    used = {d.device_id for d in cfg.devices}
-    if cfg.network.router.device_id is not None:
-        used.add(cfg.network.router.device_id)
-    return used
-
-
-def free_device_id(engine: Engine, start: int = 1001) -> int:
-    used, n = used_device_ids(engine), start
-    while n in used:
-        n += 1
-    return n
-
-
-def capture_device(engine: Engine, device_id: int) -> Optional[Dict[str, Any]]:
-    """Undo entry for a device about to be deleted (None: no such device)."""
-    devs = engine.config.devices
-    i = next((i for i, d in enumerate(devs) if d.device_id == device_id), None)
-    if i is None:
-        return None
+def capture_device(engine: Engine, device_id: int) -> Dict[str, Any]:
+    """sme-sim-common ``device_capture_hook``: run-time values of a device about to be deleted."""
     rt = engine.devices.get(device_id)
-    values = {p.key: capture_point(p) for p in rt.points} if rt is not None else {}
-    return {"kind": "device", "index": i, "device": devs[i].model_dump(exclude_none=True), "values": values}
+    return {p.key: capture_point(p) for p in rt.points} if rt is not None else {}
 
 
-async def undo(engine: Engine, entry: Dict[str, Any]) -> Dict[str, Any]:
-    """Apply an undo entry; raises ValueError when it cannot be applied at all."""
+async def restore_device(engine: Engine, device_id: int, values: Dict[str, Any]) -> None:
+    """sme-sim-common ``device_restore_hook``: put the values back once the undo reloaded the device."""
+    await restore_all(engine, {(device_id, k): st for k, st in (values or {}).items()})
+
+
+async def undo_points(engine: Engine, entry: Dict[str, Any]) -> Dict[str, Any]:
+    """Undo a bulk point delete; :class:`UndoConflict` (409) when the device is gone."""
     data = engine.config.model_dump(exclude_none=True)
-    if entry["kind"] == "device":
-        dev = dict(entry["device"])
-        old = dev["device_id"]
-        new = old if old not in used_device_ids(engine) else free_device_id(engine)
-        dev["device_id"] = new
-        data["devices"].insert(min(entry["index"], len(data["devices"])), dev)
-        cfg = SimConfig.model_validate(data)
-        await reload_keeping_values(engine, cfg, {(new, k): st for k, st in entry["values"].items()})
-        engine.log("config", f"device {dev['name']} restored (undo)" + (f" as {new}, id {old} is taken" if new != old else ""))
-        return {"ok": True, "kind": "device", "device_id": new, "renumbered": new != old}
     device_id = entry["device_id"]
     d = next((x for x in data["devices"] if x["device_id"] == device_id), None)
     if d is None:
-        raise ValueError(f"device {device_id} no longer exists")
+        raise UndoConflict(f"device {device_id} no longer exists")
     rt = engine.devices[device_id]  # the live objects (template expansion ignores ``removed``)
     names = {p.cfg.name for p in rt.points}
     keys = set(rt.by_key)
@@ -157,10 +110,14 @@ async def undo(engine: Engine, entry: Dict[str, Any]) -> Dict[str, Any]:
         restored.append(o["name"])
         extra[(device_id, o["key"])] = o["values"]
     if restored:
-        cfg = SimConfig.model_validate(data)
+        try:
+            cfg = SimConfig.model_validate(data)
+        except ValueError as e:  # pydantic ValidationError
+            raise UndoConflict(str(e)) from None
         await reload_keeping_values(engine, cfg, extra)
         engine.log("config", f"device {device_id}: restored {', '.join(restored)} (undo)")
-    return {"ok": True, "kind": "points", "device_id": device_id, "restored": restored, "conflicts": conflicts}
+    return {"kind": "points", "device_id": device_id, "restored": restored, "conflicts": conflicts,
+            "runtime_restored": bool(restored)}
 
 
 # ---- bulk actions
@@ -242,52 +199,10 @@ async def bulk_action(engine: Engine, store: UndoStore, device_id: int, action: 
     if deleted:
         engine.config_changed()  # the deletions are config changes (Save keeps them)
         engine.publish({"type": "reload"})
-        token = store.put({"kind": "points", "device_id": device_id, "objects": deleted})
+        entry = {"device_id": device_id, "objects": deleted}
+        token = store.put(lambda: undo_points(engine, entry),
+                          f"device {device_id}: deleted {', '.join(o['name'] for o in deleted)}")
     if skipped:
         detail = "; ".join(f"{s['name']}: {s['reason']}" for s in skipped[:5])
         engine.log("ui-write", f"device {device_id} bulk {action}: {len(done)} done, {len(skipped)} skipped ({detail})")
     return {"ok": True, "action": action, "done": done, "skipped": skipped, "undo": token}
-
-
-# ---- DELETE /api/devices/{id} with an undo token
-
-class UndoTracker:
-    """ASGI middleware: a successful ``DELETE /api/devices/{id}`` (a sme-sim-common route) keeps an undo entry and
-    adds its token to the JSON answer (``{"ok": true, "undo": "<token>"}``)."""
-
-    def __init__(self, app: Any, engine: Engine, store: UndoStore) -> None:
-        self.app = app
-        self.engine = engine
-        self.store = store
-
-    async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
-        parts = scope.get("path", "").strip("/").split("/")
-        if scope["type"] != "http" or scope["method"] != "DELETE" or len(parts) != 3 \
-                or parts[:2] != ["api", "devices"] or not parts[2].isdigit():
-            await self.app(scope, receive, send)
-            return
-        entry = capture_device(self.engine, int(parts[2]))
-        start: Dict[str, Any] = {}
-        body = bytearray()
-
-        async def wrap(msg: Dict[str, Any]) -> None:
-            if msg["type"] == "http.response.start":
-                start.update(msg)
-                return
-            body.extend(msg.get("body", b""))
-            if msg.get("more_body"):
-                return
-            data = bytes(body)
-            if start.get("status") == 200 and entry is not None:
-                try:
-                    obj = json.loads(data)
-                    obj["undo"] = self.store.put(entry)
-                    data = json.dumps(obj).encode()
-                except ValueError:
-                    pass
-            headers = [(k, v) for k, v in start.get("headers", []) if k.lower() != b"content-length"]
-            headers.append((b"content-length", str(len(data)).encode()))
-            await send({**start, "headers": headers})
-            await send({"type": "http.response.body", "body": data})
-
-        await self.app(scope, receive, wrap)

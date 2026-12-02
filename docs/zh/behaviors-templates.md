@@ -50,7 +50,7 @@ CSV 可用 `sme-bacnet-sim record` 从真实设备（只读）录制，见[克�
 
 切换时当前值保持不变：`random_walk`、`follow`、`ramp`、`counter`、`pulse` 从当前值继续变化；`sine`、`random`、
 `expr`、`replay` 是绝对值，在下一个周期取各自的值。同样的操作也可以通过
-`PUT /api/devices/{id}/objects/{type:instance}/behavior` 完成（[HTTP API](http-api.md)）。
+`PUT /api/devices/{id}/points/{type:instance}/behavior` 完成（[HTTP API](http-api.md)）。
 
 ## 模板
 

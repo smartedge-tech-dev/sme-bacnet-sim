@@ -1,4 +1,5 @@
-"""Behavior editor API: GET /api/behaviors and PUT /api/devices/{id}/objects/{key}/behavior."""
+"""Behavior editor API (sme-sim-common routes, BACnet apply hook): GET /api/behaviors and
+PUT /api/devices/{id}/points/{key}/behavior (0.6 alias: .../objects/{key}/behavior)."""
 
 import shutil
 from contextlib import contextmanager
@@ -6,7 +7,9 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from sme_bacnet_sim.behaviors import BEHAVIOR_SCHEMA, BEHAVIORS
+from sme_sim_common.behaviors import BEHAVIOR_SCHEMA
+
+from sme_bacnet_sim.behaviors import BEHAVIORS
 from sme_bacnet_sim.config import load_file
 from sme_bacnet_sim.engine import Engine
 from sme_bacnet_sim.templates import expand_device
@@ -41,20 +44,19 @@ def _saved_behavior(path, device_id, name):
 
 def test_schema_covers_every_behavior_type():
     assert {s["type"] for s in BEHAVIOR_SCHEMA} == set(BEHAVIORS)
-    ramp = next(s for s in BEHAVIOR_SCHEMA if s["type"] == "ramp")
-    assert [(p["name"], p["required"]) for p in ramp["params"]] == [("target", True), ("rate", False)]
 
 
 def test_get_schema(tmp_path):
     with _client(tmp_path) as (_, client, _p):
         r = client.get("/api/behaviors")
-        assert r.status_code == 200 and {s["type"] for s in r.json()} == set(BEHAVIORS)
+        assert r.status_code == 200 and r.json()["editable"] is True
+        assert {s["type"] for s in r.json()["types"]} == set(BEHAVIORS)
 
 
 def test_set_behavior_applies_marks_dirty_and_saves(tmp_path):
     with _client(tmp_path) as (engine, client, path):
         p = _behavior_point(engine)
-        url = f"/api/devices/1006/objects/{p.key}/behavior"
+        url = f"/api/devices/1006/points/{p.key}/behavior"
         r = client.put(url, json={"behavior": {"type": "sine", "min": 10, "max": 20, "period": 30, "noise": ""}})
         assert r.status_code == 200, r.text
         assert r.json()["behavior"] == {"type": "sine", "min": 10, "max": 20, "period": 30}  # "" dropped
@@ -68,7 +70,7 @@ def test_set_behavior_applies_marks_dirty_and_saves(tmp_path):
 def test_remove_behavior_on_template_object_persists(tmp_path):
     with _client(tmp_path) as (engine, client, path):
         p = _behavior_point(engine)
-        r = client.put(f"/api/devices/1006/objects/{p.key}/behavior", json={"behavior": None})
+        r = client.put(f"/api/devices/1006/points/{p.key}/behavior", json={"behavior": None})
         assert r.status_code == 200, r.text
         assert p.behavior is None and p.cfg.behavior == {"type": "none"}
         client.post("/api/config/save")
@@ -78,24 +80,24 @@ def test_remove_behavior_on_template_object_persists(tmp_path):
 def test_yaml_mode(tmp_path):
     with _client(tmp_path) as (engine, client, _p):
         p = _behavior_point(engine)
-        r = client.put(f"/api/devices/1006/objects/{p.key}/behavior",
+        r = client.put(f"/api/devices/1006/points/{p.key}/behavior",
                        json={"yaml": 'type: ramp\ntarget: "50"\nrate: 2\n'})
         assert r.status_code == 200, r.text
         assert type(p.behavior).__name__ == "Ramp"
-        assert client.put(f"/api/devices/1006/objects/{p.key}/behavior", json={"yaml": "type: [x"}).status_code == 400
+        assert client.put(f"/api/devices/1006/points/{p.key}/behavior", json={"yaml": "type: [x"}).status_code == 400
 
 
 def test_invalid_behavior_changes_nothing(tmp_path):
     with _client(tmp_path) as (engine, client, _p):
         p = _behavior_point(engine)
         before, spec = p.behavior, dict(p.cfg.behavior)
-        url = f"/api/devices/1006/objects/{p.key}/behavior"
+        url = f"/api/devices/1006/points/{p.key}/behavior"
         for body in ({"behavior": {"type": "nope"}}, {"behavior": {"type": "ramp"}},
-                     {"behavior": {"type": "expr", "expr": "1 +"}}, {"behavior": {"min": 1}}):
+                     {"behavior": {"type": "expr", "expr": "1 +"}}):  # no "type" = no behavior (common)
             assert client.put(url, json=body).status_code == 400, body
         assert p.behavior is before and p.cfg.behavior == spec
         assert not client.get("/api/state").json()["dirty"]
-        assert client.put("/api/devices/1006/objects/analog-value:999/behavior",
+        assert client.put("/api/devices/1006/points/analog-value:999/behavior",
                           json={"behavior": None}).status_code == 404
 
 
@@ -103,6 +105,16 @@ def test_stateful_behavior_continues_from_current_value(tmp_path):
     """Switching behavior leaves the present value alone; a stateful type (ramp) continues from it."""
     with _client(tmp_path) as (engine, client, _p):
         p = _behavior_point(engine)
-        client.put(f"/api/devices/1006/objects/{p.key}/behavior",
+        client.put(f"/api/devices/1006/points/{p.key}/behavior",
                    json={"behavior": {"type": "ramp", "target": "100", "rate": 1}})
         assert p.behavior.step({"t": 0}, 42.0, 1.0) == 43.0
+
+
+def test_deprecated_objects_path_still_works(tmp_path):
+    with _client(tmp_path) as (engine, client, _p):
+        p = _behavior_point(engine)
+        r = client.put(f"/api/devices/1006/objects/{p.key}/behavior", json={"yaml": "type: random\nmin: 1\nmax: 2"})
+        assert r.status_code == 200, r.text
+        assert r.json()["behavior"]["type"] == "random" and type(p.behavior).__name__ == "Random"
+        assert client.put(f"/api/devices/1006/objects/{p.key}/behavior",
+                          json={"behavior": {"type": "nope"}}).status_code == 400

@@ -55,7 +55,7 @@ UI からシミュレートされた入力に書き込むと、自動的に out 
 
 切り替えても現在値は保持されます。`random_walk`、`follow`、`ramp`、`counter`、`pulse` はその値から続けて動き、
 `sine`、`random`、`expr`、`replay` は絶対値なので次の周期で自身の値になります。同じ操作は
-`PUT /api/devices/{id}/objects/{type:instance}/behavior` でも行えます（[HTTP API](http-api.md)）。
+`PUT /api/devices/{id}/points/{type:instance}/behavior` でも行えます（[HTTP API](http-api.md)）。
 
 ## テンプレート
 

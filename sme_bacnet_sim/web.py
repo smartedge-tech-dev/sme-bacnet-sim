@@ -4,8 +4,10 @@ sme-sim-common (``make_base_app``) serves ``/``, ``/static``, ``/sme-sim-common`
 ``GET|PUT /api/config`` (YAML text), ``/api/config/save``, the xlsx routes (``/api/config/xlsx``,
 ``/api/config/xlsx-template``, ``/api/config/import``), ``/api/simulation``, the device-template routes, the
 device routes (``POST /api/devices``, ``.../duplicate``, ``DELETE``, ``GET|PUT .../config``, keyed by the integer
-``device_id``) and ``/ws``. This module supplies the BACnet hooks (free device ids, ``set_time``, EDE / YAML / JSON
-import) and adds the BACnet routes through an ``APIRouter``.
+``device_id``), ``POST /api/undo/{token}``, ``GET /api/behaviors``, ``PUT /api/devices/{id}/points/{key}/behavior``
+and ``/ws``; its ``SaveTracker`` middleware clears the unsaved-changes flag after a save. This module supplies the
+BACnet hooks (free device ids, ``set_time``, EDE / YAML / JSON import, device values for the undo, behavior apply)
+and adds the BACnet routes through an ``APIRouter``.
 """
 
 from __future__ import annotations
@@ -19,17 +21,18 @@ import yaml
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ValidationError
+from sme_sim_common.behaviors import validate_behavior
+from sme_sim_common.undo import UndoStore
 from sme_sim_common.web import make_base_app
 
 from . import __version__
-from .behaviors import BEHAVIOR_SCHEMA
 from .clipboard import duplicate_hook, paste_objects
 from .config import DeviceConfig, SimConfig, dump_yaml, parse_text
 from .ede import export_ede_zip, import_ede_files
 from .engine import Engine
 from .netsettings import apply_network, list_interfaces, network_view
 from .templates import REGISTRY, expand_device
-from .undo import UndoStore, UndoTracker, bulk_action, undo
+from .undo import bulk_action, capture_device, restore_device
 from .xlsx import SCHEMA
 
 STATIC = Path(__file__).parent / "static"
@@ -103,7 +106,7 @@ def _bad(e: Exception) -> HTTPException:
 
 
 def bacnet_router(engine: Engine, undo_store: Optional[UndoStore] = None) -> APIRouter:
-    """The BACnet-specific routes."""
+    """The BACnet-specific routes; ``undo_store`` is sme-sim-common's (``app.state.undo``) for the bulk delete."""
     r = APIRouter()
     store = undo_store if undo_store is not None else UndoStore()
 
@@ -230,39 +233,22 @@ def bacnet_router(engine: Engine, undo_store: Optional[UndoStore] = None) -> API
         except KeyError as e:
             raise HTTPException(404, str(e))
 
-    @r.post("/api/undo/{token}")
-    async def undo_route(token: str):
-        """Undo a device delete or a bulk point delete (token from the delete answer; valid for 2 minutes)."""
-        entry = store.pop(token)
-        if entry is None:
-            raise HTTPException(404, "nothing to undo (expired or already undone)")
-        try:
-            return await undo(engine, entry)
-        except (ValueError, ValidationError) as e:
-            raise _bad(e)
-
-    @r.get("/api/behaviors")
-    async def behaviors():
-        """Behavior types and their parameters (drives the web UI behavior editor)."""
-        return BEHAVIOR_SCHEMA
-
-    @r.put("/api/devices/{device_id}/objects/{key}/behavior")
+    @r.put("/api/devices/{device_id}/objects/{key}/behavior", deprecated=True)
     async def put_behavior(device_id: int, key: str, req: BehaviorReq):
-        """Replace an object's behavior at run time; kept in the config (Save persists it)."""
+        """Deprecated alias of sme-sim-common's ``PUT /api/devices/{id}/points/{key}/behavior`` (0.6 path)."""
         spec = req.behavior
         if req.yaml is not None:
             try:
                 spec = yaml.safe_load(req.yaml) if req.yaml.strip() else None
             except yaml.YAMLError as e:
                 raise HTTPException(400, f"YAML: {e}")
-        async with engine._lock:
-            try:
-                engine.set_behavior(device_id, key, spec)
-            except KeyError as e:
-                raise HTTPException(404, str(e))
-            except Exception as e:
-                raise _bad(e)
-        return {"ok": True, "behavior": engine.point(device_id, key).cfg.behavior}
+        try:
+            spec = validate_behavior(spec)
+            return {"ok": True, **await behavior_apply_hook(engine, device_id, key, spec)}
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        except Exception as e:
+            raise _bad(e)
 
     @r.get("/api/devices/{device_id}/objects/{key}/properties")
     async def get_properties(device_id: int, key: str):
@@ -436,38 +422,20 @@ IMPORT_HOOKS = {".csv": import_ede, ".zip": import_ede, ".yaml": import_text, ".
                 ".json": import_text}
 
 
-class SaveTracker:
-    """ASGI middleware: a successful ``POST /api/config/save`` (a sme-sim-common route) marks the engine's config
-    as saved, which clears the unsaved-changes flag (``dirty`` in the snapshot)."""
-
-    def __init__(self, app: Any, engine: Engine) -> None:
-        self.app = app
-        self.engine = engine
-
-    async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != "/api/config/save":
-            await self.app(scope, receive, send)
-            return
-        text = self.engine.config_text  # the text the route is about to write
-        status: Dict[str, int] = {}
-
-        async def send_status(msg: Dict[str, Any]) -> None:
-            if msg["type"] == "http.response.start":
-                status["code"] = msg["status"]
-            await send(msg)
-
-        await self.app(scope, receive, send_status)
-        if status.get("code") == 200 and self.engine.config_text == text:
-            self.engine.mark_saved()
+async def behavior_apply_hook(engine: Engine, device_id: int, key: str, spec: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """sme-sim-common ``PUT /api/devices/{id}/points/{type:instance}/behavior``: replace an object's behavior at run
+    time; kept in the config (Save persists it)."""
+    async with engine._lock:
+        engine.set_behavior(device_id, key, spec)
+    return {"behavior": engine.point(device_id, key).cfg.behavior}
 
 
 def create_app(engine: Engine, *, manage_engine: bool = True):
-    store = UndoStore()
-    app = make_base_app(engine, static_dir=STATIC, product_routers=[bacnet_router(engine, store)],
+    store = UndoStore()  # shared with sme-sim-common: device delete / import undo there, bulk point delete here
+    return make_base_app(engine, static_dir=STATIC, product_routers=[bacnet_router(engine, store)],
                          title="SME BACnetSim", version=__version__, config_model=SimConfig,
                          xlsx=SCHEMA, templates=REGISTRY, devices_attr="devices", device_key="device_id",
                          key_type=int, create_hook=create_hook, duplicate_hook=duplicate_hook,
-                         simulation_hook=simulation_hook, import_hooks=IMPORT_HOOKS, manage_engine=manage_engine)
-    app.add_middleware(SaveTracker, engine=engine)
-    app.add_middleware(UndoTracker, engine=engine, store=store)
-    return app
+                         simulation_hook=simulation_hook, import_hooks=IMPORT_HOOKS, manage_engine=manage_engine,
+                         undo_store=store, device_capture_hook=capture_device, device_restore_hook=restore_device,
+                         behavior_apply_hook=behavior_apply_hook)

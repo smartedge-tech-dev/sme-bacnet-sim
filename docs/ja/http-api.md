@@ -10,9 +10,9 @@
 | POST | `/api/devices/{id}/objects/{type:instance}/write` | `{"value": 1, "priority": 8}` |
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/bulk` | `{"action": "write", "keys": ["analog-value:1", ...], "value": 21, "priority": 8}`。`action` = `write` / `relinquish`（`priority`）/ `oos`（`out_of_service`）/ `delete` / `behavior`（`behavior`）。合わないポイントはスキップ: `{"done": [キー], "skipped": [{key, name, reason}], "undo": トークンまたは null}`（delete 後に `undo`） |
-| POST | `/api/undo/{token}` | デバイス削除（`DELETE /api/devices/{id}` は `{"ok": true, "undo": トークン}` を返す）または一括ポイント削除を元に戻す: 設定と値が戻ります。デバイス ID が使用中なら次の空き ID（`{"device_id", "renumbered"}`）、名前 / ID が再使用されたポイントは `conflicts` に列挙。トークンは 1 回限りで 2 分後に失効（404） |
-| PUT | `/api/devices/{id}/objects/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` または `{"yaml": "type: ramp\ntarget: SetPoint"}`。`null` / `{"type": "none"}` で解除。即時反映され、設定に保持されます（未保存の変更） |
-| GET | `/api/behaviors` | behavior の種類とパラメータ（`name`、`kind`、`default`、`required`） |
+| POST | `/api/undo/{token}` | デバイス削除（`DELETE /api/devices/{id}` は `{"ok": true, "undo": トークン}` を返す）、インポート（`POST /api/config/import` も `undo` を返す）、一括ポイント削除を元に戻す: `{"ok": true, "runtime_restored": bool}`。デバイスは値ごと元のリスト位置に戻ります（その ID が再使用されていれば 409）。インポートの取り消しはインポート前の設定テキストに戻します（その後に設定が変わっていれば 409）。一括ポイント削除は `restored` を返し、名前 / ID が再使用されたポイントは `conflicts` に列挙。トークンは 1 回限りで 2 分後に失効（404） |
+| PUT | `/api/devices/{id}/points/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` または `{"yaml": "type: ramp\ntarget: SetPoint"}`。`null` / `{"type": "none"}` で解除。`GET /api/behaviors` のスキーマで検証され、即時反映され、設定に保持されます（未保存の変更）。0.6 のパス `/api/devices/{id}/objects/{type:instance}/behavior` も引き続き使えます（非推奨） |
+| GET | `/api/behaviors` | `{"types": [{type, params: [{name, kind, default, required, min, max, choices, path}]}], "editable": true}`: behavior の種類とパラメータ（sme-sim-common） |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | オブジェクトのアラームの未確認遷移をすべて acknowledge |
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}`（または `disable` / `disable-initiation`） |
 | POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（すべて任意。タイムゾーンなしの時刻 = ローカル） |

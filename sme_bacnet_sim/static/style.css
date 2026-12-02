@@ -15,7 +15,6 @@
   }
 }
 
-
 /* ------------------------------------------------------------------ header status (BACnet specific content) */
 .st-clock { font-family: var(--mono); font-size: 14px; color: var(--ink); }
 .st-run {
@@ -120,11 +119,8 @@ table.points { width: 100%; border-collapse: collapse; }
 .logbar.collapsed .log { display: none; }
 .loghead { display: flex; align-items: center; gap: 6px; }
 .logtools { margin-left: auto; display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-weight: 400; cursor: default; }
-.logkinds { position: relative; }
-.logkinds summary { cursor: pointer; }
-.logkindlist { position: absolute; right: 0; bottom: 100%; z-index: 20; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px;
-  max-height: 50vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; }
-.logkindbtns { display: flex; gap: 6px; margin-top: 4px; }
+/* the log bar sits at the bottom of the page: the sme-sim-common kind list opens upwards, right aligned */
+.logtools .sh-logf-list { top: auto; bottom: 100%; left: auto; right: 0; max-height: 50vh; overflow: auto; }
 .quickfilters { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16px; border-bottom: 1px solid var(--line); }
 .quickfilters .chip { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line);
   background: transparent; color: var(--muted); cursor: pointer; }
@@ -176,10 +172,6 @@ table.points { width: 100%; border-collapse: collapse; }
   font-weight: 600; color: var(--warn); background: none; border: 1px solid currentColor; cursor: pointer; }
 .st-alarm.unacked { color: var(--bad); }
 .st-alarm[hidden] { display: none; }
-.st-dirty { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; cursor: pointer; background: none;
-  border: 1px solid currentColor; color: var(--warn); font: 600 10px var(--font); letter-spacing: .08em; text-transform: uppercase; }
-.st-dirty::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.st-dirty[hidden] { display: none; }
 .abadge { display: inline-block; margin-left: 6px; padding: 0 6px; font-size: 10px; font-weight: 600; letter-spacing: .03em;
   color: var(--muted); border: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
 .abadge.alarm { color: var(--bad); border-color: var(--bad); }
@@ -196,10 +188,6 @@ table.alarms small { color: var(--muted); font-family: var(--mono); }
 .propbtn { margin-right: 6px; padding: 0 5px; opacity: .55; }
 .points tr:hover .propbtn { opacity: 1; }
 .propsdlg { width: min(980px, calc(100vw - 32px)); }
-.behdlg { width: min(520px, calc(100vw - 32px)); }
-.behparams { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-.behparams label > input[type=checkbox] { align-self: flex-start; }
-.behadv > span { display: flex; align-items: center; gap: 6px; }
 td.beh.editable { cursor: pointer; }
 td.beh.editable:hover { text-decoration: underline dotted; }
 .behnone { color: var(--muted); }
@@ -230,14 +218,7 @@ table.props .muted { color: var(--muted); }
 .reqtbl tr.bad td:last-child { color: var(--bad); }
 @media (max-width: 760px) { .st-req { display: none; } }
 
-/* bulk actions on the selected points, undo bar (issue #23) */
+/* bulk actions on the selected points (issue #23) */
 .bulkbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--accent-weak); }
-.bulkbar[hidden], .undobar[hidden] { display: none; }
+.bulkbar[hidden] { display: none; }
 .bulkbar .bulkvalue { width: 8em; }
-.undobar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 8px 12px; border-radius: 6px; background: var(--ink); color: var(--surface); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
-
-/* import result dialog (issue #24) */
-.importdlg { width: min(900px, calc(100vw - 32px)); }
-.importhead { font-size: 13px; margin-bottom: 6px; }
-#importSummary.bad { color: var(--bad); font-weight: 600; }
-.importtbl td:last-child { white-space: pre-wrap; word-break: break-word; }
