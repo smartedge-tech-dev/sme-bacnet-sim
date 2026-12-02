@@ -1253,11 +1253,25 @@ class Engine:
         elif link is not None:
             link._stop_tracking_registration()
 
+    @staticmethod
+    def _close_pending_endpoints(app: Application) -> None:
+        """bacpypes3's IPv4DatagramServer.close() closes only the transports already handed to it: an endpoint
+        task still binding (retrying every second while the port is busy) or done with its callback not yet run
+        would bind / keep the old UDP port after the teardown, until the process exits (#54)."""
+        for link in app.link_layers.values():
+            server = getattr(link, "server", None)
+            for task in getattr(server, "_transport_tasks", None) or []:
+                if not task.done():
+                    task.cancel()
+                elif not task.cancelled() and task.exception() is None:
+                    task.result()[0].close()  # closing a transport twice is harmless
+
     def _teardown(self) -> None:
         for rt in self.devices.values():
             if rt.app:
                 rt.app.close()
         if self.router_app:
+            self._close_pending_endpoints(self.router_app)
             self.router_app.close()
         self.router_app = None
         self.devices = {}
