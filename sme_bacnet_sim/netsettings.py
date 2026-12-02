@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 import yaml
-from sme_sim_common.config import atomic_write_text, dump_yaml, replace_yaml_block
+from sme_sim_common.config import dump_yaml, replace_yaml_block, write_config_text
 
 from .config import NetworkConfig, SimConfig
 
@@ -197,14 +197,15 @@ async def apply_network(engine: Any, data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def write_network_section(path: Union[str, Path], net: NetworkConfig) -> None:
-    """Write ``net`` as the ``network`` section of a YAML / JSON config file, keeping everything else."""
+    """Write ``net`` as the ``network`` section of a YAML / JSON config file, keeping everything else (also the
+    CRLF line ends and the UTF-8 BOM of the file: sme-sim-common ``write_config_text``)."""
     p = Path(path)
     data = net.model_dump(exclude_none=True)
-    text = p.read_text(encoding="utf-8") if p.exists() else ""
+    text = p.read_text(encoding="utf-8-sig") if p.exists() else ""
     if p.suffix.lower() == ".json":
         doc = json.loads(text) if text.strip() else {}
         doc["network"] = data
-        atomic_write_text(p, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+        write_config_text(p, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
         return
     new = replace_yaml_block(text, "network", data) if text.strip() else dump_yaml({"network": data})
-    atomic_write_text(p, new)
+    write_config_text(p, new)

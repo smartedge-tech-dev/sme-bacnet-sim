@@ -89,3 +89,30 @@ def test_change_kept_in_the_config_sets_dirty(tmp_path):
         p = rt.points[0]
         engine._persist(rt, p.cfg, description="kept by a client write")
         assert _dirty(client) and "kept by a client write" in client.get("/api/config").text
+
+
+def test_save_keeps_crlf_and_bom(tmp_path):
+    """sme-sim-common 1.5.1: a CRLF config file with a UTF-8 BOM stays CRLF / BOM when the UI changes one value and
+    saves, and only that line differs."""
+    path = tmp_path / "site.yaml"
+    original = b"\xef\xbb\xbf" + DEMO.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    path.write_bytes(original)
+    # read like __main__ (utf-8-sig: the BOM is not part of the config text)
+    engine = Engine(load_file(path), config_path=str(path), config_text=path.read_text(encoding="utf-8-sig"))
+    with TestClient(create_app(engine, manage_engine=False)) as client:
+        client.portal.call(engine.start)
+        try:
+            p = next(p for p in engine.devices[1100].points if p.cfg.name == "Speed")
+            r = client.put(f"/api/devices/1100/points/{p.key}/behavior",
+                           json={"behavior": {"type": "follow", "target": "PumpStatus * SpeedCmd", "tau": 9,
+                                              "noise": 0.2}})
+            assert r.status_code == 200, r.text
+            assert client.post("/api/config/save").status_code == 200
+        finally:
+            client.portal.call(engine.stop)
+    saved = path.read_bytes()
+    assert saved.startswith(b"\xef\xbb\xbf") and not saved.startswith(b"\xef\xbb\xbf" * 2)
+    assert saved.count(b"\n") == saved.count(b"\r\n") == original.count(b"\r\n")
+    old, new = original.split(b"\r\n"), saved.split(b"\r\n")
+    diff = [(a, b) for a, b in zip(old, new) if a != b]
+    assert len(diff) == 1 and b"tau: 9" in diff[0][1], diff

@@ -169,3 +169,26 @@ async def _without_config_file():
 def load_file_text(text: str):
     from sme_bacnet_sim.config import parse_text
     return parse_text(text)
+
+
+def test_write_network_section_keeps_crlf_and_bom(tmp_path):
+    """sme-sim-common 1.5.1 ``write_config_text``: the CRLF line ends and the UTF-8 BOM of the file are kept and
+    only the network section changes."""
+    p = tmp_path / "c.yaml"
+    original = b"\xef\xbb\xbf" + CONFIG.replace("\n", "\r\n").encode("utf-8")
+    p.write_bytes(original)
+    net = load_file(p).network.model_copy(update={"port": 47941})
+    write_network_section(p, net)
+    saved = p.read_bytes()
+    assert saved.startswith(b"\xef\xbb\xbf") and not saved.startswith(b"\xef\xbb\xbf" * 2)
+    assert saved.count(b"\n") == saved.count(b"\r\n")
+    assert saved.split(b"network:")[0] == original.split(b"network:")[0]  # BOM + header comment
+    assert saved.split(b"# simulation section")[1] == original.split(b"# simulation section")[1]
+    assert load_file(p).network == net and load_file(p).devices[0].name == "AC-1"
+
+    j = tmp_path / "c.json"
+    j.write_bytes(b"\xef\xbb\xbf" + b'{\r\n  "network": {"port": 1},\r\n  "devices": []\r\n}\r\n')
+    write_network_section(j, net)
+    saved = j.read_bytes()
+    assert saved.startswith(b"\xef\xbb\xbf") and saved.count(b"\n") == saved.count(b"\r\n")
+    assert json.loads(saved.decode("utf-8-sig"))["network"]["port"] == 47941

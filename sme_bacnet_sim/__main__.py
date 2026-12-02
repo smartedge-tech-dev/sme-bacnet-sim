@@ -142,7 +142,7 @@ def main(argv=None) -> int:
         path = str(default) if default else None
     try:
         cfg = load_file(path) if path else SimConfig()
-        text = Path(path).read_text(encoding="utf-8") if path and not path.lower().endswith(".json") else None
+        text = Path(path).read_text(encoding="utf-8-sig") if path and not path.lower().endswith(".json") else None
     except Exception as e:
         print(f"config error: {e}", file=sys.stderr)
         return 2
