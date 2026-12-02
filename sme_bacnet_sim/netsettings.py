@@ -1,8 +1,9 @@
 """BACnet network settings from the web UI (#6): local IPv4 interfaces, validation, live apply and write-back.
 
 Applying reuses ``Engine.reload()``, which tears the BACnet stack down and binds it again with the new
-``network`` section, so no process restart is needed. Only the top-level ``network:`` block of the config file
-is rewritten; other (possibly unsaved) changes held in memory are not written.
+``network`` section, so no process restart is needed. Only the keys of the top-level ``network:`` block of the
+config file that changed are rewritten (comments and layout stay, #52); other (possibly unsaved) changes held in
+memory are not written.
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 import yaml
-from sme_sim_common.config import dump_yaml, replace_yaml_block, write_config_text
+from sme_sim_common.config import dump_yaml, write_config_text
+from sme_sim_common.yaml_merge import merge_yaml_text
 
 from .config import NetworkConfig, SimConfig
 
@@ -175,8 +177,8 @@ async def apply_network(engine: Any, data: Dict[str, Any]) -> Dict[str, Any]:
         check_port_free(new_ip, net.port)
     if hasattr(engine, "set_cli_network"):  # the settings applied here replace the command line overrides (#51)
         engine.set_cli_network({})
-    try:  # keep the comments of the running config text; only the network block changes
-        text = replace_yaml_block(engine.config_text, "network", net.model_dump(exclude_none=True))
+    try:  # keep the comments of the running config text; only the changed network keys differ (#52)
+        text = engine.render_config_text(cfg)
     except ValueError:
         text = None
     was_clean = not getattr(engine, "dirty", True)
@@ -198,16 +200,27 @@ async def apply_network(engine: Any, data: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------- write-back
 
 
+def _normalize(data: Any) -> Any:
+    """The validated view of a config for ``merge_yaml_text``: defaults spelled out by the dialog are not added."""
+    return SimConfig.model_validate(data).model_dump(mode="json", exclude_defaults=True)
+
+
 def write_network_section(path: Union[str, Path], net: NetworkConfig) -> None:
-    """Write ``net`` as the ``network`` section of a YAML / JSON config file, keeping everything else (also the
-    CRLF line ends and the UTF-8 BOM of the file: sme-sim-common ``write_config_text``)."""
+    """Write ``net`` as the ``network`` section of a YAML / JSON config file, keeping everything else: only the
+    network keys that changed are rewritten, so comments and layout of the file stay (sme-sim-common
+    ``merge_yaml_text``, #52), and so do its CRLF line ends and UTF-8 BOM (``write_config_text``)."""
+    from .engine import Engine
+
     p = Path(path)
     data = net.model_dump(exclude_none=True)
     text = p.read_text(encoding="utf-8-sig") if p.exists() else ""
-    if p.suffix.lower() == ".json":
-        doc = json.loads(text) if text.strip() else {}
-        doc["network"] = data
-        write_config_text(p, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+    is_json = p.suffix.lower() == ".json"
+    if not text.strip():
+        write_config_text(p, json.dumps({"network": data}, indent=2, ensure_ascii=False) + "\n" if is_json
+                          else dump_yaml({"network": data}))
         return
-    new = replace_yaml_block(text, "network", data) if text.strip() else dump_yaml({"network": data})
+    doc = json.loads(text) if is_json else yaml.safe_load(text)
+    if not isinstance(doc, dict):
+        raise ValueError("the config file is not a mapping")
+    new = merge_yaml_text(text, {**doc, "network": data}, Engine.yaml_identity_keys, normalize=_normalize)
     write_config_text(p, new)
