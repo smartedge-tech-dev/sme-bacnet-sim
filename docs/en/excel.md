@@ -52,7 +52,8 @@ and a table of all of them with the columns Sheet / Row / Column / Message; *Cop
 plain text. Warnings (e.g. an unknown column that was ignored) do not stop the import; the same dialog then
 lists every warning ("Imported with N warnings"), and the *Undo* bar for the previous configuration appears
 when it is closed. An import without warnings only shows a confirmation. The API returns the messages as
-`errors` (status 400) or `warnings` (status 200), see [HTTP API](http-api.md).
+`errors` (status 400) or `warnings` (status 200), see [HTTP API](http-api.md); each error is also in `error_details` as `{sheet, row, column, message}`.
+Importing an unchanged Excel export does not mark the configuration unsaved.
 
 ## Round trip and export warnings
 

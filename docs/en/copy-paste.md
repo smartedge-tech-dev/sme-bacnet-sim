@@ -27,7 +27,8 @@
   with a behavior (*Has behavior*). Active chips combine with each other and with the text filter on the left
   (device name / ID, point name). Bulk actions only act on the selected points that are shown.
 - **Event log**: the kind menu in the log bar header hides or shows event kinds (`config`, `bacnet-write`,
-  `alarm`, `error` ...); *Export CSV* downloads the events shown (time, level, kind, message; the last 200).
+  `alarm`, `error` ...); *Export CSV* downloads the events shown (time, level, kind, message; the last 200). Cells that start with `=`, `+`, `-` or `@` get a
+  leading `'`, as in the Excel export.
 
 ## Bulk actions and undo
 
@@ -40,4 +41,6 @@
   the values (present value or priority array, out-of-service) back; if the device ID was taken in the meantime the
   undo is refused. After an import (YAML / JSON, Excel, EDE: every import replaces the
   devices) the bar offers to restore the configuration from before the import for 30 seconds. There is no
-  multi-step undo.
+  multi-step undo. Undoing a device delete after other edits brings the device back with its comments (in a
+  `.json` config with its key order); while a delete can still be undone, a new device does not get the deleted
+  device's ID. Undoing a bulk point delete with nothing changed since restores the config text byte for byte.

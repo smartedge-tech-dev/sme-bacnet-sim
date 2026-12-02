@@ -23,3 +23,8 @@ SME BACnetSim は EDE ファイル（B.I.G.-EU Engineering Data Exchange、レ�
   デバイスの最初の Notification Class を使用します。ファイルにない場合は `NC-1`（インスタンス 1、受信先なし）が
   作成されます。Notification Class はデフォルトの優先度・受信先なしでインポートされます（EDE にはそのための列がありません）。
   その他のアラーム設定（deadband、time delay、バイナリ / マルチステートのアラーム値）は EDE では引き継がれません。
+- **チェック**: 数値のセル（`present-value-default`、`min-present-value`、`max-present-value`、`hi-limit`、
+  `low-limit`、`unit` など）が空でなく読み取れない場合、インポートは失敗します（400、何も適用されません）。
+  エラーには CSV ファイル名、行、列が示されます（*インポート結果* ダイアログではシート列にファイル名）。
+  binary オブジェクトの present value は `0`、`1`、`true`、`false`、`on`、`off`、`active`、`inactive` または
+  数値のみ受け付けます。

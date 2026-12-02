@@ -25,3 +25,5 @@ devices:
 ```
 
 The `network` section can also be changed in the web UI (*Edit → BACnet network…*), see the quick start.
+
+*Save* keeps the comments and layout of the config file (a `.json` file stays JSON), see [Quick start](quick-start.md).

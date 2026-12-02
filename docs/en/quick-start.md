@@ -64,6 +64,8 @@ Not supported: switching off Read-Property-Multiple or segmentation support (alw
 
 **Unsaved changes**: configuration changes (devices and objects added, deleted or edited, the config text, imports, behaviors, client writes that are kept in the config such as schedule content) show an *Unsaved* marker in the header and enable *Save configuration*; clicking the marker saves. Closing or reloading the page with unsaved changes asks first. Simulated values and present-value writes are runtime state and do not count. *Apply* in the network dialog writes its section itself, so a saved config stays saved.
 
+**Saving keeps the file's layout**: *Save* merges every configuration change into the current text of the config file (web UI edits, behaviors, schedules / calendars / notification classes, deletes and their undo, paste, Excel / EDE imports, objects a BACnet client creates or deletes with CreateObject / DeleteObject), so comments, key order, quoting and flow / block style stay and only the changed lines differ; default values are not written out. A `.json` config stays JSON (a config with no JSON form, e.g. NaN, infinity or non-string keys, is refused with 400). CRLF line ends and a UTF-8 BOM are kept, also when the network dialog writes its section. Pausing or changing the time scale is not a configuration change, and importing an unchanged Excel export leaves the config saved. After a start with command-line overrides such as `--ip` the next Save writes the whole text again, without its comments. Started without a config file, the header marker reads *Not saved to file*.
+
 ![BACnet network settings, applied without a restart](../assets/screenshots/en/network.png)
 
 ## Docker

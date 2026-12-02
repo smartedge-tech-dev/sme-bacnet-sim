@@ -31,7 +31,10 @@ from playwright.sync_api import Page, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "assets" / "screenshots"
 LANGS = ("en", "ja", "zh")
-VIEWPORT = {"width": 1440, "height": 860}
+# Docs images must stay <= MAX_WIDTH px wide: full-page shots are rendered at VIEWPORT (wide enough for the
+# header status not to be clipped) and scaled down on write; dialogs are shot on their own.
+MAX_WIDTH = 1024
+VIEWPORT = {"width": 1280, "height": 880}
 
 
 def free_port() -> int:
@@ -43,13 +46,15 @@ def free_port() -> int:
 HTTP_PORT = free_port()
 # Loopback bind: the status bar shows the bind address, and screenshots must not show a LAN address.
 BACNET_IP = "127.0.0.1/8"
-BACNET_PORT = 47808
+BACNET_PORT = 47851  # not the standard 47808, so a real BACnet stack on this host is left alone
 
 
 def demo_config(tmp: Path) -> Path:
     """The demo building, with a faster clock and the east AC switched on so its room cools down."""
     cfg = yaml.safe_load((ROOT / "configs" / "demo-building.yaml").read_text(encoding="utf-8"))
     cfg["simulation"].update({"tick_seconds": 0.5, "time_scale": 120})
+    # in the file, not as --ip / --bacnet-port: command line overrides mark the config unsaved
+    cfg["network"].update({"ip": BACNET_IP, "port": BACNET_PORT})
     for dev in cfg["devices"]:
         if dev["device_id"] == 1002:
             dev.setdefault("objects", []).append({"name": "OnOff", "type": "bo", "value": 1})
@@ -68,7 +73,7 @@ def start_sim(config: Path) -> subprocess.Popen:
     proc = subprocess.Popen(
         # relative config path: the network dialog shows it, and a temp path would leak the user name
         [sys.executable, "-m", "sme_bacnet_sim", "-c", config.name, "--http-port", str(HTTP_PORT),
-         "--ip", BACNET_IP, "--bacnet-port", str(BACNET_PORT), "--host", "127.0.0.1", "--no-browser"],
+         "--host", "127.0.0.1", "--no-browser"],
         cwd=config.parent, env={**os.environ, "PYTHONPATH": str(ROOT)},
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
@@ -109,7 +114,11 @@ def shoot(page: Page, lang: str, name: str, locator=None) -> None:
     path = OUT / lang / f"{name}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     (locator or page).screenshot(path=str(path))
-    print("wrote", path.relative_to(ROOT))
+    img = Image.open(path)
+    if img.width > MAX_WIDTH:  # e.g. the wide website shot: keep the layout, shrink the pixels
+        img.resize((MAX_WIDTH, img.height * MAX_WIDTH // img.width), Image.LANCZOS).save(path, optimize=True)
+        img = Image.open(path)
+    print("wrote", path.relative_to(ROOT), f"{img.width}x{img.height}", f"{path.stat().st_size // 1024} KiB")
 
 
 def gif(page: Page, lang: str, name: str, frames: int = 16, interval_ms: int = 500) -> None:
@@ -117,7 +126,7 @@ def gif(page: Page, lang: str, name: str, frames: int = 16, interval_ms: int = 5
     images = []
     for _ in range(frames):
         img = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
-        img = img.resize((img.width * 2 // 3, img.height * 2 // 3), Image.LANCZOS)
+        img = img.resize((img.width * 3 // 4, img.height * 3 // 4), Image.LANCZOS)
         images.append(img.quantize(colors=128, method=Image.MEDIANCUT))
         page.wait_for_timeout(interval_ms)
     path = OUT / lang / f"{name}.gif"
@@ -152,20 +161,20 @@ def run_lang(browser, lang: str) -> None:
     page.evaluate("openProps(1002, 'device:1002', 'AC-1F-East')")
     page.wait_for_selector("#propsBody tr", state="attached")
     page.wait_for_timeout(500)
-    shoot(page, lang, "properties")
+    shoot(page, lang, "properties", page.locator("#dlgProps"))
     close_dialogs(page)
 
     # 5. alarm list
     page.evaluate("openAlarms()")
     page.wait_for_timeout(600)
-    shoot(page, lang, "alarms")
+    shoot(page, lang, "alarms", page.locator("#dlgAlarms"))
     close_dialogs(page)
 
     # 6. network settings
     page.evaluate("openNetwork()")
     page.wait_for_selector("#netIp option", state="attached")
     page.wait_for_timeout(400)
-    shoot(page, lang, "network")
+    shoot(page, lang, "network", page.locator("#dlgNet"))
     close_dialogs(page)
     page.close()
 

@@ -23,3 +23,8 @@ most BACnet tools and integrators exchange.
   uses the device's first notification class; if the file has none, `NC-1` (instance 1, no recipients) is
   created. Notification classes are imported with default priorities and no recipients (EDE has no columns for
   them). Other alarm settings (deadband, time delay, binary / multi-state alarm values) are not carried by EDE.
+- **Checks**: a numeric cell (`present-value-default`, `min-present-value`, `max-present-value`, `hi-limit`,
+  `low-limit`, `unit`, ...) that is not empty and cannot be read fails the import (400, nothing applied); the
+  error names the CSV file, row and column (in the *Import result* dialog the file name is in the Sheet column).
+  A binary object's present value accepts only `0`, `1`, `true`, `false`, `on`, `off`, `active`, `inactive` or a
+  number.

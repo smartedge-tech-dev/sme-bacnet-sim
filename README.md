@@ -117,6 +117,8 @@ Not supported: switching off Read-Property-Multiple or segmentation support (alw
 
 **Unsaved changes**: configuration changes (devices and objects added, deleted or edited, the config text, imports, behaviors, client writes that are kept in the config such as schedule content) show an *Unsaved* marker in the header and enable *Save configuration*; clicking the marker saves. Closing or reloading the page with unsaved changes asks first. Simulated values and present-value writes are runtime state and do not count. *Apply* in the network dialog writes its section itself, so a saved config stays saved.
 
+**Saving keeps the file's layout**: *Save* merges every configuration change into the current text of the config file (web UI edits, behaviors, schedules / calendars / notification classes, deletes and their undo, paste, Excel / EDE imports, objects a BACnet client creates or deletes with CreateObject / DeleteObject), so comments, key order, quoting and flow / block style stay and only the changed lines differ; default values are not written out. A `.json` config stays JSON (a config with no JSON form, e.g. NaN, infinity or non-string keys, is refused with 400). CRLF line ends and a UTF-8 BOM are kept, also when the network dialog writes its section. Pausing or changing the time scale is not a configuration change, and importing an unchanged Excel export leaves the config saved. After a start with command-line overrides such as `--ip` the next Save writes the whole text again, without its comments. Started without a config file, the header marker reads *Not saved to file*.
+
 ### Docker
 
 ```bash
@@ -716,6 +718,12 @@ most BACnet tools and integrators exchange.
   created. Notification classes are imported with default priorities and no recipients (EDE has no columns for
   them). Other alarm settings (deadband, time delay, binary / multi-state alarm values) are not carried by EDE.
 
+- **Checks**: a numeric cell (`present-value-default`, `min-present-value`, `max-present-value`, `hi-limit`,
+  `low-limit`, `unit`, ...) that is not empty and cannot be read fails the import (400, nothing applied); the
+  error names the CSV file, row and column (in the *Import result* dialog the file name is in the Sheet column).
+  A binary object's present value accepts only `0`, `1`, `true`, `false`, `on`, `off`, `active`, `inactive` or a
+  number.
+
 ### Excel point list
 
 File → **Download blank Excel template** (`GET /api/config/xlsx-template`) gives an empty `.xlsx` point list;
@@ -810,15 +818,15 @@ offline. Full reference: `docs/en/cloning.md`.
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/bulk` | `{"action": "write", "keys": ["analog-value:1", ...], "value": 21, "priority": 8}`; `action` = `write` / `relinquish` (`priority`) / `oos` (`out_of_service`) / `delete` / `behavior` (`behavior`). Points the action does not fit are skipped: `{"done": [keys], "skipped": [{key, name, reason}], "undo": token or null}` (`undo` after a delete) |
 | POST | `/api/undo/{token}` | undo a device delete (`DELETE /api/devices/{id}` answers `{"ok": true, "undo": token}`), an import (`POST /api/config/import` answers `undo` too) or a bulk point delete: `{"ok": true, "runtime_restored": bool}`. A device comes back with its values at its old list position (409 when its ID is taken again); an import undo restores the configuration text from before it (409 once the configuration changed since); a bulk point delete answers `restored` and lists points whose name / ID is in use again in `conflicts`. Tokens are single-use and expire after 2 minutes (404) |
-| PUT | `/api/devices/{id}/points/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` or `{"yaml": "type: ramp\ntarget: SetPoint"}`; `null` / `{"type": "none"}` removes it. Checked against the schema of `GET /api/behaviors`, applies at once and is kept in the config (unsaved change). The 0.6 path `/api/devices/{id}/objects/{type:instance}/behavior` still works (deprecated) |
+| PUT | `/api/devices/{id}/points/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` or `{"yaml": "type: ramp\ntarget: SetPoint"}`; `null` / `{"type": "none"}` removes it. Checked against the schema of `GET /api/behaviors` (400 for unknown parameters, non-finite numbers, `sine.period <= 0`, `min > max`), applies at once and is kept in the config (unsaved change). The 0.6 path `/api/devices/{id}/objects/{type:instance}/behavior` still works (deprecated) |
 | GET | `/api/behaviors` | `{"types": [{type, params: [{name, kind, default, required, min, max, choices, path}]}], "editable": true}`: behavior types and their parameters (sme-sim-common) |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | acknowledge all unacknowledged transitions of the object's alarm |
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}` (or `disable` / `disable-initiation`) |
-| POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}` (all optional; naive time = local) |
-| GET/PUT | `/api/config` | whole config (PUT accepts YAML or JSON text) |
-| POST | `/api/config/save` | write the running config to the `-c` file (without `-c`: the default config file, see Quick start; 400 if there is none); returns `{ok, path}` |
+| POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}` (all optional; naive time = local); `running` must be a JSON boolean and `time_scale` a JSON number, else 400 |
+| GET/PUT | `/api/config` | whole config (PUT accepts YAML or JSON text). PUT answers 400 and keeps the running config for an empty, blank or comment-only text, a key given twice (with its line; such a file does not load at startup either), unknown behavior parameters (with a did-you-mean hint), non-finite numbers, `sine.period <= 0` or `min > max`; build errors name the device / object and its line in the config |
+| POST | `/api/config/save` | write the running config to the `-c` file (without `-c`: the default config file, see Quick start; 400 if there is none); returns `{ok, path}`. The changes are merged into the file's text (comments and layout kept; a `.json` file stays JSON) |
 | GET/PUT | `/api/network` | network settings + local IPv4 interfaces (`{network, bind, config_path, interfaces}`); PUT `{ip, port, network_number, virtual_network, mode, router, foreign_device}` validates, rebinds and writes the `network:` section back → `{ok, bind, saved, save_error}` |
-| POST | `/api/config/import` | multipart upload: one YAML / JSON / Excel (`.xlsx`) file, or EDE CSV files / zip (field `file`, repeatable) |
+| POST | `/api/config/import` | multipart upload: one YAML / JSON / Excel (`.xlsx`) file, or EDE CSV files / zip (field `file`, repeatable); another file type is 400 `unsupported file type` |
 | GET | `/api/config/export?format=yaml\|json\|ede` | download (`ede` = zip of main + state-text CSV; Excel: `GET /api/config/xlsx`) |
 | GET | `/api/config/xlsx` | download the running config as an Excel point list |
 | GET | `/api/config/xlsx-template` | blank Excel point-list template |

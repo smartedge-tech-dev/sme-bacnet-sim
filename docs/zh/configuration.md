@@ -25,3 +25,5 @@ devices:
 ```
 
 `network` 部分也可以在 Web 界面（*编辑 → BACnet 网络…*）中修改，见快速开始。
+
+*保存* 会保留配置文件的注释和排版（`.json` 文件仍为 JSON），见 [快速开始](quick-start.md)。

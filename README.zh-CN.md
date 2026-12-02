@@ -105,6 +105,8 @@ Not supported：关闭 Read-Property-Multiple 或分段（segmentation）支持�
 
 **未保存的修改**：配置修改（设备和对象的添加 / 删除 / 编辑、配置文本、导入、行为、会保存在配置中的客户端写入，如调度内容）会在页眉显示 *未保存* 标记，并启用 *保存配置*（点击标记也会保存）。有未保存的修改时关闭或刷新页面会先确认。仿真值和对 Present_Value 的写入属于运行时状态，不计入。网络设置的 *应用* 会直接写入自己的部分，因此已保存的配置仍保持已保存状态。
 
+**保存会保留文件排版**：*保存* 把配置修改（Web 界面中的编辑、行为、调度 / 日历 / Notification Class 的编辑、删除及其撤销、粘贴、Excel / EDE 导入、BACnet 客户端通过 CreateObject / DeleteObject 创建或删除的对象）合并进配置文件的当前文本，因此注释、键顺序、引号和 flow / block 风格保持不变，只有修改过的行不同；默认值不会被写出。`.json` 配置保存后仍是 JSON（无法用 JSON 表示的配置，如 NaN、无穷大或非字符串键，会以 400 拒绝）。CRLF 换行和 UTF-8 BOM 会被保留，网络设置写回时也一样。暂停或修改时间倍率不算配置修改，导入未经修改的 Excel 导出文件也不会变为未保存。以 `--ip` 等命令行选项覆盖设置启动后，下一次保存会重写整个文本，注释会丢失。未指定配置文件启动时，页眉标记显示 *未保存到文件*。
+
 ### Docker
 
 ```bash
@@ -544,6 +546,11 @@ SME BACnetSim 可以读写 EDE 文件（B.I.G.-EU Engineering Data Exchange，�
 - **Accumulator / Pulse Converter / Loop**（对象类型 23 / 24 / 12）：见上文“对象”。
 - **hi-limit / low-limit** 映射到模拟量对象的 `alarm.high_limit` / `alarm.low_limit`。导入时，报警使用设备的第一个 Notification Class；若文件中没有，则创建 `NC-1`（instance 1，无接收方）。Notification Class 以默认优先级且无接收方的方式导入（EDE 中没有对应的列）。其他报警设置（deadband、time delay、二进制 / 多状态报警值）不会被 EDE 携带。
 
+- **校验**：数值单元格（`present-value-default`、`min-present-value`、`max-present-value`、`hi-limit`、
+  `low-limit`、`unit` 等）非空但无法解析时，导入失败（400，不应用任何内容）；错误会指出 CSV 文件名、行和列
+  （*导入结果* 对话框中文件名显示在工作表列）。binary 对象的 present value 只接受 `0`、`1`、`true`、`false`、
+  `on`、`off`、`active`、`inactive` 或数字。
+
 ### Excel 点表
 
 文件 → **下载空白 Excel 模板**（`GET /api/config/xlsx-template`）得到空白 `.xlsx` 点表；
@@ -617,15 +624,15 @@ SME BACnetSim 可以读写 EDE 文件（B.I.G.-EU Engineering Data Exchange，�
 | POST | `.../relinquish`, `.../oos` | `{"priority": 8}`, `{"out_of_service": true}` |
 | POST | `/api/devices/{id}/objects/bulk` | `{"action": "write", "keys": ["analog-value:1", ...], "value": 21, "priority": 8}`；`action` = `write` / `relinquish`（`priority`）/ `oos`（`out_of_service`）/ `delete` / `behavior`（`behavior`）。不适用的点位被跳过：`{"done": [键], "skipped": [{key, name, reason}], "undo": token 或 null}`（delete 后带 `undo`） |
 | POST | `/api/undo/{token}` | 撤销设备删除（`DELETE /api/devices/{id}` 返回 `{"ok": true, "undo": token}`）、导入（`POST /api/config/import` 也返回 `undo`）或批量删除点位：返回 `{"ok": true, "runtime_restored": bool}`。设备连同值回到原来的列表位置（其 ID 已被再次使用时 409）；撤销导入会恢复导入前的配置文本（之后配置有改动时 409）；批量删除点位返回 `restored`，名称 / ID 已被再次使用的点位列在 `conflicts`。token 只能用一次，2 分钟后失效（404） |
-| PUT | `/api/devices/{id}/points/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` 或 `{"yaml": "type: ramp\ntarget: SetPoint"}`；`null` / `{"type": "none"}` 表示去掉。按 `GET /api/behaviors` 的 schema 校验，立即生效并保存在配置中（计入未保存修改）。0.6 的路径 `/api/devices/{id}/objects/{type:instance}/behavior` 仍可用（已弃用） |
+| PUT | `/api/devices/{id}/points/{type:instance}/behavior` | `{"behavior": {"type": "sine", "min": 18, "max": 26, "period": 3600}}` 或 `{"yaml": "type: ramp\ntarget: SetPoint"}`；`null` / `{"type": "none"}` 表示去掉。按 `GET /api/behaviors` 的 schema 校验（未知参数、非有限数值、`sine.period <= 0`、`min > max` 返回 400），立即生效并保存在配置中（计入未保存修改）。0.6 的路径 `/api/devices/{id}/objects/{type:instance}/behavior` 仍可用（已弃用） |
 | GET | `/api/behaviors` | `{"types": [{type, params: [{name, kind, default, required, min, max, choices, path}]}], "editable": true}`：behavior 类型及其参数（sme-sim-common） |
 | POST | `/api/devices/{id}/objects/{type:instance}/ack` | 确认该对象报警的所有未确认转换 |
 | POST | `/api/devices/{id}/dcc` | `{"state": "enable"}`（或 `disable` / `disable-initiation`） |
-| POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（均可选；不带时区的时间 = 本地时间） |
-| GET/PUT | `/api/config` | 整个配置（PUT 接受 YAML 或 JSON 文本） |
-| POST | `/api/config/save` | 把运行中的配置写入 `-c` 指定的文件（未带 `-c` 时写入默认配置文件，见快速开始；没有配置文件时返回 400），返回 `{ok, path}` |
+| POST | `/api/simulation` | `{"running": true, "time_scale": 60, "set_time": "2026-11-23T08:00:00"}`（均可选；不带时区的时间 = 本地时间）；`running` 必须是 JSON 布尔值、`time_scale` 必须是 JSON 数字，否则 400 |
+| GET/PUT | `/api/config` | 整个配置（PUT 接受 YAML 或 JSON 文本）。空、仅空白或仅注释的文本、重复的键（附行号；这样的文件启动时也不会加载）、未知的行为参数（附 did-you-mean 提示）、非有限数值、`sine.period <= 0` 或 `min > max` 时 PUT 返回 400，运行中的配置保持不变；构建错误会指出设备 / 对象及其在配置中的行 |
+| POST | `/api/config/save` | 把运行中的配置写入 `-c` 指定的文件（未带 `-c` 时写入默认配置文件，见快速开始；没有配置文件时返回 400），返回 `{ok, path}`。修改会合并进文件文本（保留注释与排版；`.json` 文件仍为 JSON） |
 | GET/PUT | `/api/network` | 网络设置与本机 IPv4 网卡（`{network, bind, config_path, interfaces}`）；PUT `{ip, port, network_number, virtual_network, mode, router, foreign_device}` 校验、重新绑定并写回 `network:` 部分 → `{ok, bind, saved, save_error}` |
-| POST | `/api/config/import` | multipart 上传：一个 YAML / JSON / Excel（`.xlsx`）文件，或 EDE CSV 文件 / zip（字段 `file`，可重复） |
+| POST | `/api/config/import` | multipart 上传：一个 YAML / JSON / Excel（`.xlsx`）文件，或 EDE CSV 文件 / zip（字段 `file`，可重复）；其他文件类型返回 400 `unsupported file type` |
 | GET | `/api/config/export?format=yaml\|json\|ede` | 下载（`ede` = 主 CSV + 状态文本 CSV 的 zip；Excel 用 `GET /api/config/xlsx`） |
 | GET | `/api/config/xlsx` | 把运行中的配置下载为 Excel 点表 |
 | GET | `/api/config/xlsx-template` | 空白 Excel 点表模板 |
