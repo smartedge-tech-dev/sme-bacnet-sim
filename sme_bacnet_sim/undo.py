@@ -10,6 +10,7 @@ the deleted device's run-time values.
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
@@ -82,7 +83,9 @@ async def reload_keeping_values(engine: Engine, cfg: SimConfig,
 # ---- undo entries
 
 def capture_device(engine: Engine, device_id: int) -> Dict[str, Any]:
-    """sme-sim-common ``device_capture_hook``: run-time values of a device about to be deleted."""
+    """sme-sim-common ``device_capture_hook``: run-time values of a device about to be deleted.  The id is
+    remembered so that a new device does not take it while the delete can still be undone (#43)."""
+    engine.__dict__.setdefault("_deleted_ids", {})[device_id] = time.monotonic()
     rt = engine.devices.get(device_id)
     return {p.key: capture_point(p) for p in rt.points} if rt is not None else {}
 

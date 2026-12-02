@@ -56,6 +56,7 @@ from . import __version__
 from . import __version__
 from .behaviors import Behavior, ident, make_behavior
 import yaml
+from sme_sim_common.config import ConfigTextError
 from sme_sim_common.yaml_merge import config_data, merge_yaml_text
 
 from .config import dump_yaml
@@ -794,16 +795,34 @@ class DeviceRuntime:
 # --------------------------------------------------------------------------- engine
 
 
+def _keep_number_spelling(new: Any, old: Any) -> Any:
+    """``new`` with every number that only differs from ``old`` by int / float (``2`` read from an Excel cell for
+    ``2.0`` of the text) given back as ``old`` (#43): BACnet values are REAL either way."""
+    if isinstance(new, dict) and isinstance(old, dict):
+        return {k: _keep_number_spelling(v, old.get(k)) for k, v in new.items()}
+    if isinstance(new, list) and isinstance(old, list) and len(new) == len(old):
+        return [_keep_number_spelling(a, b) for a, b in zip(new, old)]
+    if (isinstance(new, (int, float)) and isinstance(old, (int, float)) and not isinstance(new, bool)
+            and not isinstance(old, bool) and type(new) is not type(old) and new == old):
+        return old
+    return new
+
+
 def _keep_type_spelling(data: Dict[str, Any], base: Dict[str, Any]) -> None:
     """Object types are normalized on load (``av`` -> ``analog-value``): keep the spelling of the text for objects
-    whose type did not change, so that the merge does not rewrite them."""
+    whose type did not change, so that the merge does not rewrite them; numbers that only changed between int and
+    float (an Excel import) keep theirs too (#43)."""
     base_devs = {d.get("device_id"): d for d in base.get("devices") or [] if isinstance(d, dict)}
     for d in data.get("devices") or []:
         bd = base_devs.get(d.get("device_id"))
         if not isinstance(bd, dict):
             continue
+        for k in [k for k in d if k != "objects"]:
+            d[k] = _keep_number_spelling(d[k], bd.get(k))
         base_objs = {o.get("name"): o for o in bd.get("objects") or [] if isinstance(o, dict)}
-        for o in d.get("objects") or []:
+        for i, o in enumerate(d.get("objects") or []):
+            if isinstance(o, dict) and isinstance(base_objs.get(o.get("name")), dict):
+                o = d["objects"][i] = _keep_number_spelling(o, base_objs[o.get("name")])
             bt = (base_objs.get(o.get("name")) or {}).get("type")
             if isinstance(bt, str) and OBJECT_TYPE_ALIASES.get(bt.strip().lower(), bt.strip().lower()) == o.get("type"):
                 o["type"] = bt
@@ -812,6 +831,34 @@ def _keep_type_spelling(data: Dict[str, Any], base: Dict[str, Any]) -> None:
 # Simulation settings the UI / API change at run time (pause, speed): in ``config_text`` they keep the value of the
 # text unless the config to render sets them to something other than the running value (import of a Network sheet).
 RUNTIME_SIMULATION_KEYS = ("running", "time_scale")
+
+
+class BuildError(ConfigTextError):
+    """A config that validates but whose objects cannot be built (``"<device>/<object>: <reason>"``, #43)."""
+
+
+def locate_build_error(message: str, data: Any) -> tuple:
+    """sme-sim-common ``config_errors["locate"]``: the config location (``("devices", i[, "objects", j])``) of a
+    build error ``"<device>: ..."`` / ``"<device>/<object>: ..."``, so the error gets its path and line (#43).
+    An object of a template (not in ``objects``) is located at its device; unknown messages at nothing."""
+    devs = data.get("devices") if isinstance(data, dict) else None
+    found: tuple = ()
+    for i, d in enumerate(devs if isinstance(devs, list) else []):
+        name = d.get("name") if isinstance(d, dict) else None
+        if name is None:
+            continue
+        name = str(name)
+        if message.startswith(name + "/"):
+            rest = message[len(name) + 1:]
+            objs = d.get("objects")
+            for j, o in enumerate(objs if isinstance(objs, list) else []):
+                oname = o.get("name") if isinstance(o, dict) else None
+                if oname is not None and rest.startswith(f"{oname}: "):
+                    return ("devices", i, "objects", j)
+            found = found or ("devices", i)
+        elif message.startswith(name + ": ") and not found:
+            found = ("devices", i)
+    return found
 
 
 class Engine:
@@ -964,6 +1011,16 @@ class Engine:
     def base_dir(self) -> Path:
         """Directory that relative config paths (File objects, replay CSVs) resolve against."""
         return Path(self.config_path).resolve().parent if self.config_path else Path.cwd()
+
+    def prepare_checked(self, config: SimConfig) -> Dict[int, DeviceRuntime]:
+        """:meth:`_prepare`, its plain ``ValueError`` turned into a :class:`BuildError` (#43): sme-sim-common then
+        reports it with the config path and line (``error_details``) through :func:`locate_build_error`."""
+        try:
+            return self._prepare(config)
+        except ValueError as e:
+            if type(e) is ValueError:
+                raise BuildError(str(e)) from e
+            raise
 
     def _prepare(self, config: SimConfig) -> Dict[int, DeviceRuntime]:
         """Expand templates and build all objects; raises on any config error."""
@@ -1189,7 +1246,7 @@ class Engine:
         self.devices = {}
 
     async def reload(self, config: SimConfig, text: Optional[str] = None) -> None:
-        runtimes = self._prepare(config)  # validate before touching the running stack
+        runtimes = self.prepare_checked(config)  # validate before touching the running stack
         async with self._lock:
             old = self.config
             await self._unregister_foreign()

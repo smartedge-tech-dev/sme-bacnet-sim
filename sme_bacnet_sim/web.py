@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
@@ -22,7 +23,7 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ValidationError
 from sme_sim_common.behaviors import validate_behavior
-from sme_sim_common.undo import UndoStore
+from sme_sim_common.undo import UNDO_TTL, UndoStore
 from sme_sim_common.web import make_base_app
 from sme_sim_common.yaml_merge import config_data
 
@@ -30,7 +31,7 @@ from . import __version__
 from .clipboard import duplicate_hook, paste_objects
 from .config import DeviceConfig, SimConfig, dump_yaml, parse_text
 from .ede import export_ede_zip, import_ede_files
-from .engine import Engine
+from .engine import Engine, locate_build_error
 from .netsettings import apply_network, list_interfaces, network_view
 from .templates import REGISTRY, expand_device
 from .undo import bulk_action, capture_device, restore_device
@@ -387,10 +388,15 @@ def _used_ids(engine: Engine) -> set:
 
 
 def create_hook(engine: Engine, body: Dict[str, Any]) -> Dict[str, Any]:
-    """``POST /api/devices`` without a ``device_id``: the first free id from 1001."""
+    """``POST /api/devices`` without a ``device_id``: the first free id from 1001, skipping the ids of devices
+    deleted within the undo period (their undo would conflict with the new device, #43)."""
     if body.get("device_id"):
         return body
-    used, n = _used_ids(engine), 1001
+    deleted = engine.__dict__.get("_deleted_ids") or {}
+    now = time.monotonic()
+    for k in [k for k, t in deleted.items() if now - t > UNDO_TTL]:
+        del deleted[k]
+    used, n = _used_ids(engine) | set(deleted), 1001
     while n in used:
         n += 1
     return {**body, "device_id": n}
@@ -442,7 +448,8 @@ def create_app(engine: Engine, *, manage_engine: bool = True):
                          key_type=int, create_hook=create_hook, duplicate_hook=duplicate_hook,
                          simulation_hook=simulation_hook, import_hooks=IMPORT_HOOKS, manage_engine=manage_engine,
                          undo_store=store, device_capture_hook=capture_device, device_restore_hook=restore_device,
-                         behavior_apply_hook=behavior_apply_hook)
+                         behavior_apply_hook=behavior_apply_hook,
+                         config_errors={"locate": locate_build_error})
     _product_version_index(app)
     return app
 
