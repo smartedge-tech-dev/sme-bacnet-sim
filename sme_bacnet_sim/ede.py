@@ -34,6 +34,7 @@ from bacpypes3.basetypes import LifeSafetyState
 from .config import (ACCUMULATOR, ANALOG_TYPES, BINARY_TYPES, LIFE_SAFETY_TYPES, LOOP, MULTISTATE_TYPES, OBJECT_TYPES, PULSE_CONVERTER,
                      DeviceConfig, ObjectConfig, SimConfig)
 from .templates import expand_device
+from sme_sim_common.xlsx import RowError, RowMessage
 
 MAIN_FILE = "sme-bacnet-sim-ede.csv"
 STATE_TEXT_FILE = "sme-bacnet-sim-ede-statetexts.csv"
@@ -206,7 +207,7 @@ def _norm(s: str) -> str:
 def _int(s: str) -> Optional[int]:
     try:
         return int(float(s))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -215,6 +216,27 @@ def _float(s: str) -> Optional[float]:
         return float(s.replace(",", ".")) if s else None
     except ValueError:
         return None
+
+
+def _binary_flag(s: str) -> Optional[int]:
+    """0 / 1 of an EDE binary present-value-default (0 / 1 / active / inactive / on / off / true / false, or a
+    number: non-zero = 1); ``None`` when it is none of them."""
+    t = s.strip().lower()
+    if t in ("1", "true", "on", "active"):
+        return 1
+    if t in ("0", "false", "off", "inactive"):
+        return 0
+    f = _float(t)
+    return None if f is None else int(f != 0)
+
+
+class EdeImportError(ValueError):
+    """EDE import errors (#47): each one is a :class:`RowMessage` naming the CSV file, row (line) and column."""
+
+    def __init__(self, errors: List[str]):
+        self.errors = errors
+        shown = errors[:20] + ([f"... {len(errors) - 20} more"] if len(errors) > 20 else [])
+        super().__init__(f"{len(errors)} error(s) in the EDE file: " + "; ".join(shown))
 
 
 def _parse_state_texts(text: Optional[str]) -> Dict[int, List[str]]:
@@ -249,13 +271,17 @@ def _add_object(dev: Dict[str, Any], o: Dict[str, Any], line_no: int) -> None:
 
 
 def import_ede(main_text: str, state_text: Optional[str] = None,
-               base: Optional[SimConfig] = None, locations: Optional[Dict[str, Any]] = None
-               ) -> Tuple[SimConfig, List[str]]:
+               base: Optional[SimConfig] = None, locations: Optional[Dict[str, Any]] = None,
+               source: str = "") -> Tuple[SimConfig, List[str]]:
     """Parse an EDE main file (+ optional state-text file) into a SimConfig.
 
     Returns (config, warnings). Network / simulation settings are taken from `base`. ``locations``: filled with
-    the lines the devices / objects were read from (#44, :mod:`sme_bacnet_sim.importloc`).
+    the lines the devices / objects were read from (#44, :mod:`sme_bacnet_sim.importloc`). A non-empty numeric
+    cell that cannot be read raises :class:`EdeImportError` listing every such cell (``source``: the CSV name in
+    the errors); an empty cell is "not set" (#47).
     """
+    errors: List[str] = []
+    heads: Dict[str, str] = {}
     warnings: List[str] = []
     states = _parse_state_texts(state_text)
     pos = dict(_DEFAULT_POS)
@@ -267,17 +293,29 @@ def import_ede(main_text: str, state_text: Optional[str] = None,
         if r[0].startswith("#") or _norm(r[0]) == "keyname":
             names = [_norm(c) for c in r]
             if names and names[0] == "keyname":  # column header row: map columns by name
-                pos = {}
+                pos, heads = {}, {}
                 for key, aliases in _ALIASES.items():
                     for i, n in enumerate(names):
                         if n in aliases:
                             pos[key] = i
+                            heads[key] = r[i].lstrip("#").strip()
                             break
             continue
 
         def col(key: str) -> str:
             i = pos.get(key)
             return r[i] if i is not None and i < len(r) else ""
+
+        def num(key: str, conv: Any = _float, what: str = "a number") -> Any:
+            s = col(key).strip()
+            if not s:
+                return None
+            v = conv(s)
+            if v is None:
+                detail = RowError(sheet=source, row=line_no, column=heads.get(key) or _ALIASES[key][0],
+                                  message=f"cannot read {s!r} as {what}")
+                errors.append(RowMessage(detail.text(), detail))
+            return v
 
         dev_id, inst = _int(col("device")), _int(col("instance"))
         otype = _object_type(col("type"))
@@ -342,33 +380,33 @@ def import_ede(main_text: str, state_text: Optional[str] = None,
             _add_object(dev, o, line_no)
             continue
         if otype in LIFE_SAFETY_TYPES:  # state number -> name; mode / zone members are not carried by EDE
-            code = _int(col("value"))
+            code = num("value", _int)
             if code is not None and not str(LifeSafetyState(code)).isdigit():
                 o["value"] = str(LifeSafetyState(code))
             _add_object(dev, o, line_no)
             continue
         raw_value = col("value")
-        ref = _int(col("stref"))
+        ref = num("stref", _int)
         texts = states.get(ref) if ref is not None else None
         if ref is not None and texts is None and state_text:
             warnings.append(f"device {dev_id}: {name}: state-text reference {ref} not found")
 
         if otype in (ACCUMULATOR, PULSE_CONVERTER):
             if otype == ACCUMULATOR:
-                o["value"] = _int(raw_value)
-                o["max"] = _int(col("max"))
+                o["value"] = num("value", _int)
+                o["max"] = num("max", _int)
             else:
-                o["value"] = _float(raw_value)
-            code = _int(col("unit"))
+                o["value"] = num("value")
+            code = num("unit", _int)
             if code is not None and not str(EngineeringUnits(code)).isdigit():
                 o["units"] = str(EngineeringUnits(code))
         elif otype in ANALOG_TYPES:
-            o["value"] = _float(raw_value)
-            o["min"], o["max"] = _float(col("min")), _float(col("max"))
-            hi, lo = _float(col("hi")), _float(col("lo"))
+            o["value"] = num("value")
+            o["min"], o["max"] = num("min"), num("max")
+            hi, lo = num("hi"), num("lo")
             if hi is not None or lo is not None:
                 o["alarm"] = {"high_limit": hi, "low_limit": lo}  # notification class resolved per device
-            code = _int(col("unit"))
+            code = num("unit", _int)
             if code is not None:
                 unit = str(EngineeringUnits(code))
                 if unit.isdigit():
@@ -376,24 +414,25 @@ def import_ede(main_text: str, state_text: Optional[str] = None,
                 else:
                     o["units"] = unit
         elif otype in BINARY_TYPES:
-            if raw_value:
-                o["value"] = int(_binary_value(raw_value))
+            o["value"] = num("value", _binary_flag, "a binary value (0 / 1 / inactive / active)")
             if texts:
                 o["inactive_text"] = texts[0] or None
                 if len(texts) > 1:
                     o["active_text"] = texts[1] or None
         else:  # multi-state
-            o["value"] = _int(raw_value)
+            o["value"] = num("value", _int)
             if texts:
                 o["states"] = texts
             else:
-                n = max(_int(col("max")) or 0, o["value"] or 0, 2)
+                n = max(num("max", _int) or 0, o["value"] or 0, 2)
                 o["states"] = [f"State {i}" for i in range(1, n + 1)]
                 warnings.append(f"device {dev_id}: {name}: no state texts, generated {n} placeholder states")
         if otype in VALUE_TYPES and col("settable").upper().startswith("Y"):
             o["commandable"] = True
         _add_object(dev, o, line_no)
 
+    if errors:
+        raise EdeImportError(errors)
     result = []
     for dev_id, d in devices.items():
         if locations is not None:
@@ -477,6 +516,7 @@ def import_ede_files(files: Dict[str, bytes], base: Optional[SimConfig] = None,
         raise ValueError(f"expected exactly one EDE main file, got {len(main)}")
     if len(st) > 1:
         raise ValueError(f"expected at most one EDE state-text file, got {len(st)}")
+    main_name = next(n for n, t in texts.items() if not is_state_text_file(t))
     if locations is not None and any(f.lower().endswith(".zip") for f in files):
-        locations["sheet"] = next(n for n, t in texts.items() if not is_state_text_file(t))
-    return import_ede(main[0], st[0] if st else None, base, locations)
+        locations["sheet"] = main_name
+    return import_ede(main[0], st[0] if st else None, base, locations, source=main_name)
