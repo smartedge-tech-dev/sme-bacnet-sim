@@ -31,11 +31,12 @@ from . import __version__
 from .clipboard import duplicate_hook, paste_objects
 from .config import DeviceConfig, SimConfig, dump_yaml, parse_text
 from .ede import export_ede_zip, import_ede_files
+from .importloc import make_locator
 from .engine import Engine, locate_build_error
 from .netsettings import apply_network, list_interfaces, network_view
 from .templates import REGISTRY, expand_device
 from .undo import bulk_action, capture_device, restore_device
-from .xlsx import SCHEMA
+from .xlsx import SCHEMA, import_xlsx_located
 
 STATIC = Path(__file__).parent / "static"
 #: Placeholder in ``static/index.html`` replaced by the product version: ``?v=`` cache busting of the product's own
@@ -421,9 +422,19 @@ def simulation_hook(engine: Engine, rest: Dict[str, Any]) -> Optional[Dict[str, 
     return {k: v for k, v in engine.config.simulation.model_dump().items() if k not in ("running", "time_scale")}
 
 
-def import_ede(engine: Engine, files: Dict[str, bytes]) -> Tuple[SimConfig, List[str]]:
-    """EDE import: main CSV (+ state-text CSV) or a zip of both."""
-    return import_ede_files(files, base=engine.config)
+def import_ede(engine: Engine, files: Dict[str, bytes]) -> Tuple[SimConfig, List[str], None, Any]:
+    """EDE import: main CSV (+ state-text CSV) or a zip of both. The 4th item locates an error of the imported
+    configuration at its CSV line (sme-sim-common ``locate``, #44)."""
+    locations: Dict[str, Any] = {}
+    cfg, warnings = import_ede_files(files, base=engine.config, locations=locations)
+    return cfg, warnings, None, make_locator(locations, cfg)
+
+
+def import_workbook(engine: Engine, files: Dict[str, bytes]) -> Tuple[Optional[SimConfig], List[Any], None, Any]:
+    """Excel import (the first file, like sme-sim-common's own): the 4th item locates an error of the imported
+    configuration at its sheet / row / column (sme-sim-common ``locate``, #44)."""
+    cfg, messages, locations = import_xlsx_located(next(iter(files.values())), engine.config)
+    return cfg, messages, None, make_locator(locations, cfg)
 
 
 def import_text(engine: Engine, files: Dict[str, bytes]) -> Tuple[SimConfig, List[str], str]:
@@ -435,7 +446,7 @@ def import_text(engine: Engine, files: Dict[str, bytes]) -> Tuple[SimConfig, Lis
     return parse_text(text, "json" if name.lower().endswith(".json") else None), [], text
 
 
-IMPORT_HOOKS = {".csv": import_ede, ".zip": import_ede, ".yaml": import_text, ".yml": import_text,
+IMPORT_HOOKS = {".xlsx": import_workbook, ".csv": import_ede, ".zip": import_ede, ".yaml": import_text, ".yml": import_text,
                 ".json": import_text}
 
 

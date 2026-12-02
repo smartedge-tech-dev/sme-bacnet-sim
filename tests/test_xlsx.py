@@ -187,7 +187,7 @@ def test_web_endpoints():
     wb["Points"].delete_rows(6)
     r = client.post("/api/config/import", files={"file": ("p.xlsx", _wb_bytes(wb))})
     assert r.status_code == 200 and r.json()["warnings"] == ["Devices: unknown column 'note' ignored"]
-    assert "Excel workbook imported" in engine.events[-1]["message"]  # the warnings are in the response
+    assert "imported from p.xlsx" in engine.events[-1]["message"]  # the warnings are in the response
     r = client.post("/api/config/import", files={"file": ("back.xlsx", exported)})
     assert r.status_code == 200
     assert applied[-1].model_dump(exclude_none=True) == parse_text(SMALL).model_dump(exclude_none=True)

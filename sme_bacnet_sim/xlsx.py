@@ -20,6 +20,8 @@ converters (object type, engineering units, alarm values, notification-class ref
 
 from __future__ import annotations
 
+import copy
+import functools
 from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
@@ -227,7 +229,9 @@ def _pydantic_errors(e: ValidationError, prefix: str, colmap: Dict[str, str]) ->
 
 
 def _build(tables: Dict[str, List[SheetRow]], base: Optional[SimConfig], errors: List[str],
-           warnings: List[str]) -> Optional[SimConfig]:
+           warnings: List[str], locations: Optional[Dict[str, Any]] = None) -> Optional[SimConfig]:
+    """``locations``: filled with the rows the devices / objects / settings were read from (#44,
+    :mod:`sme_bacnet_sim.importloc`)."""
     # state texts
     states: Dict[int, List[str]] = {}
     for r in tables["StateTexts"]:
@@ -370,6 +374,13 @@ def _build(tables: Dict[str, List[SheetRow]], base: Optional[SimConfig], errors:
             else:
                 simulation = validated
 
+    if locations is not None:
+        dev_names = {i: str(d.get("name")) for i, d in devices.items()}
+        locations["devices"] = {dev_names[i]: ("Devices", row, None) for i, row in dev_rows.items()}
+        locations["objects"] = {(dev_names[i], str(n)): ("Points", row, None)
+                                for (i, n), row in names.items() if i in dev_names}
+        locations["settings"] = {k: ("Network", row, "value") for k, row in key_rows.items()}
+        locations["columns"] = {"Points": colmap, "Devices": {c: c for c in DEVICE_COLUMNS}}
     if errors:
         return None
     try:
@@ -401,6 +412,17 @@ def blank_template() -> bytes:
 def export_xlsx(cfg: SimConfig) -> Tuple[bytes, List[str]]:
     """Export a SimConfig as a point-list workbook. Returns (xlsx bytes, warnings)."""
     return SCHEMA.export_xlsx(cfg)
+
+
+def import_xlsx_located(data: bytes, base: Optional[SimConfig] = None) -> Tuple[Optional[SimConfig], List[Any],
+                                                                              Dict[str, Any]]:
+    """:meth:`XlsxSchema.import_xlsx` plus this import's own row / column map (#44): ``(config | None,
+    warnings | errors, locations)``. A copy of the schema per call, so concurrent imports never share a map."""
+    locations: Dict[str, Any] = {}
+    schema = copy.copy(SCHEMA)
+    schema.build = functools.partial(_build, locations=locations)
+    cfg, messages = schema.import_xlsx(data, base)
+    return cfg, messages, locations
 
 
 def import_xlsx(data: bytes, base: Optional[SimConfig] = None) -> Tuple[SimConfig, List[str]]:

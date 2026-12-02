@@ -243,11 +243,18 @@ def _object_type(s: str) -> Optional[str]:
     return name
 
 
+def _add_object(dev: Dict[str, Any], o: Dict[str, Any], line_no: int) -> None:
+    dev["objects"].append(o)
+    dev["lines"].setdefault(str(o["name"]), line_no)
+
+
 def import_ede(main_text: str, state_text: Optional[str] = None,
-               base: Optional[SimConfig] = None) -> Tuple[SimConfig, List[str]]:
+               base: Optional[SimConfig] = None, locations: Optional[Dict[str, Any]] = None
+               ) -> Tuple[SimConfig, List[str]]:
     """Parse an EDE main file (+ optional state-text file) into a SimConfig.
 
-    Returns (config, warnings). Network / simulation settings are taken from `base`.
+    Returns (config, warnings). Network / simulation settings are taken from `base`. ``locations``: filled with
+    the lines the devices / objects were read from (#44, :mod:`sme_bacnet_sim.importloc`).
     """
     warnings: List[str] = []
     states = _parse_state_texts(state_text)
@@ -277,9 +284,11 @@ def import_ede(main_text: str, state_text: Optional[str] = None,
         if dev_id is None or inst is None or otype is None:
             warnings.append(f"line {line_no}: skipped (unreadable device / object type / instance)")
             continue
-        dev = devices.setdefault(dev_id, {"name": None, "description": "", "objects": [], "names": set()})
+        dev = devices.setdefault(dev_id, {"name": None, "description": "", "objects": [], "names": set(),
+                                         "line": line_no, "lines": {}})
         if otype == "device":
             dev["name"] = col("name") or None
+            dev["line"] = line_no
             dev["description"] = col("description")
             continue
         if otype == LOOP:
@@ -306,7 +315,7 @@ def import_ede(main_text: str, state_text: Optional[str] = None,
                 warnings.append(f"device {dev_id}: file {inst} ({o['name']}): content, file type and access "
                                 "method are not carried by EDE; imported as an empty stream file")
             dev["names"].add(o["name"])
-            dev["objects"].append(o)
+            _add_object(dev, o, line_no)
             continue
         if otype not in OBJECT_TYPES and otype not in ("trend-log", "notification-class") \
                 and otype not in LIFE_SAFETY_TYPES:
@@ -326,17 +335,17 @@ def import_ede(main_text: str, state_text: Optional[str] = None,
             # EDE has no columns for priorities / ack-required / recipients: defaults, no recipients
             warnings.append(f"device {dev_id}: notification-class {inst} ({name}) imported without recipients "
                             "(EDE does not carry priorities / recipients; add them in YAML)")
-            dev["objects"].append(o)
+            _add_object(dev, o, line_no)
             continue
         if otype == "trend-log":
             o["vendor"] = col("vendor")  # resolved once all objects of the device are known
-            dev["objects"].append(o)
+            _add_object(dev, o, line_no)
             continue
         if otype in LIFE_SAFETY_TYPES:  # state number -> name; mode / zone members are not carried by EDE
             code = _int(col("value"))
             if code is not None and not str(LifeSafetyState(code)).isdigit():
                 o["value"] = str(LifeSafetyState(code))
-            dev["objects"].append(o)
+            _add_object(dev, o, line_no)
             continue
         raw_value = col("value")
         ref = _int(col("stref"))
@@ -383,10 +392,15 @@ def import_ede(main_text: str, state_text: Optional[str] = None,
                 warnings.append(f"device {dev_id}: {name}: no state texts, generated {n} placeholder states")
         if otype in VALUE_TYPES and col("settable").upper().startswith("Y"):
             o["commandable"] = True
-        dev["objects"].append(o)
+        _add_object(dev, o, line_no)
 
     result = []
     for dev_id, d in devices.items():
+        if locations is not None:
+            dname = d["name"] or f"Device-{dev_id}"
+            locations.setdefault("devices", {})[dname] = (None, d["line"], None)
+            for oname, ln in d["lines"].items():
+                locations.setdefault("objects", {})[(dname, oname)] = (None, ln, None)
         objects = _resolve_device(dev_id, d["objects"], warnings)
         result.append(DeviceConfig(device_id=dev_id, name=d["name"] or f"Device-{dev_id}",
                                    description=d["description"], objects=objects))
@@ -444,8 +458,10 @@ def _resolve_device(dev_id: int, objs: List[Dict[str, Any]], warnings: List[str]
     return result
 
 
-def import_ede_files(files: Dict[str, bytes], base: Optional[SimConfig] = None) -> Tuple[SimConfig, List[str]]:
-    """Import uploaded EDE files (CSV files and / or a zip of them); the state-text file is detected by its header."""
+def import_ede_files(files: Dict[str, bytes], base: Optional[SimConfig] = None,
+                     locations: Optional[Dict[str, Any]] = None) -> Tuple[SimConfig, List[str]]:
+    """Import uploaded EDE files (CSV files and / or a zip of them); the state-text file is detected by its header.
+    ``locations``: see :func:`import_ede`; ``"sheet"`` is the main CSV's name when it came from a zip."""
     texts: Dict[str, str] = {}
     for fname, data in files.items():
         if fname.lower().endswith(".zip"):
@@ -461,4 +477,6 @@ def import_ede_files(files: Dict[str, bytes], base: Optional[SimConfig] = None) 
         raise ValueError(f"expected exactly one EDE main file, got {len(main)}")
     if len(st) > 1:
         raise ValueError(f"expected at most one EDE state-text file, got {len(st)}")
-    return import_ede(main[0], st[0] if st else None, base)
+    if locations is not None and any(f.lower().endswith(".zip") for f in files):
+        locations["sheet"] = next(n for n, t in texts.items() if not is_state_text_file(t))
+    return import_ede(main[0], st[0] if st else None, base, locations)
