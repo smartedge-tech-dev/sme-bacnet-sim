@@ -24,6 +24,7 @@ from pydantic import BaseModel, ValidationError
 from sme_sim_common.behaviors import validate_behavior
 from sme_sim_common.undo import UndoStore
 from sme_sim_common.web import make_base_app
+from sme_sim_common.yaml_merge import config_data
 
 from . import __version__
 from .clipboard import duplicate_hook, paste_objects
@@ -121,7 +122,7 @@ def bacnet_router(engine: Engine, undo_store: Optional[UndoStore] = None) -> API
         return {"ok": True}
 
     def cfg_copy() -> Dict[str, Any]:
-        return engine.config.model_dump(exclude_none=True)
+        return config_data(engine.config)  # set fields only: the merged config text stays minimal (#40)
 
     def device_cfg(device_id: int) -> DeviceConfig:
         dev = next((d for d in engine.config.devices if d.device_id == device_id), None)
