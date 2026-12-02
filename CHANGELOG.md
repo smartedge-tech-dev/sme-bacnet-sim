@@ -6,6 +6,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02
+
+### Changed
+- Requires sme-sim-common 1.4 (`sme-sim-common[xlsx]>=1.4,<2`). The usability features added in 0.6.0 now use
+  the shared sme-sim-common implementation instead of the copies in this product; the UI works as before except
+  where noted below.
+  - Unsaved changes: the marker in the header is sme-sim-common's (it shows *Not saved to file* when the simulator
+    was started without a config file). The engine follows the common contract: every change of the unsaved state,
+    a reload included, is pushed as `{"type": "dirty"}` on `/ws`.
+  - Import result dialog, undo bar and the event log kind filter / CSV export are the sme-sim-common components
+    (CSV export now prefixes cells starting with `=`, `+`, `-`, `@` with `'`, as the Excel export does).
+  - Undo: `POST /api/undo/{token}` is the sme-sim-common route. An import answers an `undo` token itself (the web
+    UI no longer reads the old configuration first). A device delete undo puts the device and its values back, but
+    is refused (409) when the device ID was taken in the meantime instead of renumbering the device; its answer is
+    `{"ok": true, "runtime_restored": true}` (no `kind` / `device_id` / `renumbered`). The bulk point delete undo
+    answers as before plus `runtime_restored`.
+  - Behavior editor: the sme-sim-common dialog. `GET /api/behaviors` answers `{"types": [...], "editable": true}`
+    (was a plain list); the parameter schema is sme-sim-common's and specs are checked against it. The editor
+    writes through `PUT /api/devices/{id}/points/{type:instance}/behavior`; the 0.6 path
+    `PUT /api/devices/{id}/objects/{type:instance}/behavior` still works and is deprecated. A spec without `type`
+    now removes the behavior (was a 400).
+
+### Fixed
+- Errors shown as a toast were added to the event log without their text.
+
 ## [0.6.1] - 2026-12-02
 
 ### Fixed

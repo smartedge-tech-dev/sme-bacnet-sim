@@ -57,7 +57,7 @@ persists it (on a template device the override entry gets `behavior: {type: none
 
 Switching keeps the present value: `random_walk`, `follow`, `ramp`, `counter` and `pulse` continue from it;
 `sine`, `random`, `expr` and `replay` are absolute and take their own value on the next tick. The same is
-available as `PUT /api/devices/{id}/objects/{type:instance}/behavior` ([HTTP API](http-api.md)).
+available as `PUT /api/devices/{id}/points/{type:instance}/behavior` ([HTTP API](http-api.md)).
 
 ## Templates
 

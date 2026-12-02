@@ -64,33 +64,12 @@
 
   <section class="logbar" id="logbar">
     <div class="loghead" id="logHead"><span data-i18n="common.event_log.title">Event log</span> <span id="logCount"></span>
-      <span class="logtools" id="logTools">
-        <details class="logkinds"><summary id="logKindSum"></summary><div class="logkindlist" id="logKindList"></div></details>
-        <button type="button" class="btn small" id="logCsv" data-i18n="req.csv">Export CSV</button>
-      </span></div>
+      <span class="logtools" id="logTools"></span></div>
     <ul id="log" class="log"></ul>
   </section>
 </div>
 
 <input type="file" id="fileImport" accept=".yaml,.yml,.json,.csv,.zip,.xlsx" multiple hidden>
-
-<dialog id="dlgImport" class="dialog sh-dialog importdlg">
-  <form method="dialog" class="dlgform">
-    <h3 data-i18n="importres.title">Import result</h3>
-    <div class="importhead"><span id="importSummary"></span> <span class="reqnote" id="importFile"></span></div>
-    <div class="reqwrap">
-      <table class="reqtbl importtbl">
-        <thead><tr><th data-i18n="importres.sheet">Sheet</th><th data-i18n="importres.row">Row</th>
-          <th data-i18n="importres.column">Column</th><th data-i18n="importres.message">Message</th></tr></thead>
-        <tbody id="importRows"></tbody>
-      </table>
-    </div>
-    <div class="dlgbtns">
-      <button class="btn" type="button" id="importCopy" data-i18n="importres.copy">Copy all</button>
-      <button class="btn primary" value="default" data-i18n="common.dlg.close">Close</button>
-    </div>
-  </form>
-</dialog>
 
 <dialog id="dlgYaml" class="dialog sh-dialog">
   <form method="dialog" class="dlgform">
@@ -100,22 +79,6 @@
     <div class="dlgbtns">
       <button class="btn" value="cancel" data-i18n="common.dlg.cancel">Cancel</button>
       <button class="btn primary" id="yamlApply" value="default" data-i18n="common.dlg.apply">Apply</button>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="dlgBeh" class="dialog sh-dialog behdlg">
-  <form method="dialog" class="dlgform">
-    <h3 id="behTitle"></h3>
-    <label><span data-i18n="beh.type">Behavior type</span><select id="behType"></select></label>
-    <div id="behParams" class="behparams"></div>
-    <label class="behadv"><span><input type="checkbox" id="behAdv"> <span data-i18n="beh.advanced">Advanced: YAML</span></span></label>
-    <textarea id="behYaml" spellcheck="false" rows="8" hidden></textarea>
-    <p class="hint" data-i18n="beh.hint"></p>
-    <div class="err" id="behErr"></div>
-    <div class="dlgbtns">
-      <button class="btn" value="cancel" data-i18n="common.dlg.cancel">Cancel</button>
-      <button class="btn primary" id="behApply" value="default" data-i18n="common.dlg.apply">Apply</button>
     </div>
   </form>
 </dialog>

@@ -61,7 +61,7 @@ const S = {
   filter: "",          // text filter: device name / ID (device list) and point name
   quick: new Set(),    // active quick filter chips (keys of QUICK), AND-combined
   events: [],          // event log entries, oldest first (at most LOG_MAX)
-  logHide: new Set(),  // event kinds hidden in the log bar
+  logf: null,          // sme-sim-common log filter (kind multi-select + CSV export) of the event log bar
   sel: new Set(),      // selected point keys of the current device
   anchor: null,        // last clicked point key (Shift range)
   clip: null,          // {kind: "device", device_id, name} | {kind: "objects", device_id, name, objects}
@@ -84,7 +84,7 @@ async function api(method, url, body, raw) {
     const msg = data.error || (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data));
     const errs = data.errors || [];
     const err = new Error(errs.length ? `${msg}: ${errs.slice(0, 5).join("; ")}` : msg);
-    err.summary = msg; err.errors = errs;  // the full list, e.g. for the import result dialog
+    err.summary = msg; err.errors = errs; err.body = data;  // the full answer, e.g. for Shell.importResult
     throw err;
   }
   return data;
@@ -93,7 +93,7 @@ async function api(method, url, body, raw) {
 // Errors go to both a toast and the event log; other kinds are toast only.
 function toast(msg, kind = "error") {
   Shell.toast(msg, kind);
-  if (kind === "error") addLog({ t: Date.now() / 1000, kind: "error", text: msg });
+  if (kind === "error") addLog({ t: Date.now() / 1000, level: "error", kind: "error", message: msg });
 }
 
 // ------------------------------------------------------------------ formatting
@@ -121,7 +121,7 @@ function setSnapshot(snap) {
   if (!snap.devices.some((d) => d.device_id === S.dev)) S.dev = snap.devices[0]?.device_id ?? null;
   if (snap.version) Shell.setVersion(snap.version);
   renderNet(snap.network);
-  renderDirty();
+  renderSaveItem();
   if (snap.requests) setReqStats(snap.requests);
   if (snap.sim_hour != null) $("clock").textContent = hhmm(snap.sim_hour);
   renderSim(snap.simulation);
@@ -270,7 +270,7 @@ function renderDevice() {
     if (!confirm(t("dev.confirmDelete", { name: d.name, id: d.device_id }))) return;
     try {
       const r = await api("DELETE", `/api/devices/${d.device_id}`);
-      if (r && r.undo) showUndo(t("undo.device", { name: d.name, id: d.device_id }), () => undoToken(r.undo));
+      if (r && r.undo) Shell.undoBar(t("undo.device", { name: d.name, id: d.device_id }), () => undoToken(r.undo, d.device_id));
     } catch (e) { toast(e.message); }
   };
   for (const o of d.objects) if (pointVisible(d, o)) body.appendChild(renderRow(d, o));
@@ -615,7 +615,7 @@ async function bulkAction(action, extra = {}) {
     if (action === "delete" && r.done.length) {
       r.done.forEach((k) => S.sel.delete(k));
       renderBulkBar();
-      if (r.undo) showUndo(t("undo.points", { n: r.done.length, name: d.name }), () => undoToken(r.undo));
+      if (r.undo) Shell.undoBar(t("undo.points", { n: r.done.length, name: d.name }), () => undoToken(r.undo));
     }
   } catch (e) { toast(e.message); }
 }
@@ -626,39 +626,17 @@ function bulkWrite() {
   bulkAction("write", { value: isNaN(Number(raw)) ? raw : Number(raw), priority: S.priority });
 }
 
-// Undo bar (app-local: the sme-sim-common toast has no buttons). One undo at a time; a new one replaces it.
-let undoTimer = null;
-function showUndo(msg, run, seconds = 10) {
-  let bar = $("undoBar");
-  if (!bar) {
-    bar = document.createElement("div");
-    bar.id = "undoBar"; bar.className = "undobar"; bar.setAttribute("role", "status");
-    bar.innerHTML = `<span id="undoMsg"></span><button class="btn" id="undoBtn"></button>
-      <button class="btn small" id="undoClose" aria-label="close">✕</button>`;
-    document.body.append(bar);
-  }
-  $("undoMsg").textContent = msg;
-  $("undoBtn").textContent = t("undo.btn");
-  const hide = () => { bar.hidden = true; clearTimeout(undoTimer); };
-  $("undoClose").onclick = hide;
-  $("undoBtn").onclick = async () => {
-    hide();
-    try { await run(); } catch (e) { toast(t("undo.fail", { msg: e.message })); }
-  };
-  bar.hidden = false;
-  clearTimeout(undoTimer);
-  undoTimer = setTimeout(hide, seconds * 1000);
-}
-
-async function undoToken(token) {
-  const r = await api("POST", `/api/undo/${token}`);
-  if (r.kind === "device") {
-    toast(r.renumbered ? t("undo.renumbered", { id: r.device_id }) : t("undo.done"), "ok");
-    selectDevice(r.device_id);
-  } else {
+// Undo (sme-sim-common: Shell.undoBar, POST /api/undo/{token}). A device delete comes back with its values and is
+// selected again; a bulk point delete lists the points it could not bring back (name or object id in use again).
+async function undoToken(token, deviceId) {
+  const r = await Shell.undo(token);
+  if (r.kind === "points") {
     if (r.restored.length) toast(t("undo.done"), "ok");
     if (r.conflicts.length) toast(t("undo.conflicts", { list: r.conflicts.map((x) => `${x.name}: ${x.reason}`).join("; ") }));
+    return;
   }
+  toast(t("undo.done"), "ok");
+  if (deviceId != null) selectDevice(deviceId);
 }
 
 function renderRowInner(d, o) {
@@ -892,8 +870,9 @@ function drawTrend() {
 // ------------------------------------------------------------------ log
 
 const LOG_MAX = 200;
-const logKind = (e) => e.kind || e.level;
-const logShown = () => S.events.filter((e) => !S.logHide.has(logKind(e)));
+const logKind = (e) => Shell.eventKind(e);
+const logShows = (e) => !S.logf || S.logf.shows(e);
+const logShown = () => S.events.filter(logShows);
 
 function logItem(e) {
   const li = document.createElement("li"), k = logKind(e);
@@ -902,66 +881,29 @@ function logItem(e) {
 }
 
 function addLog(e) {
-  const known = S.events.some((x) => logKind(x) === logKind(e));
   S.events.push(e);
   if (S.events.length > LOG_MAX) S.events.shift();
-  if (!S.logHide.has(logKind(e))) {
+  if (S.logf) S.logf.update(S.events);
+  if (logShows(e)) {
     const ul = $("log");
     ul.prepend(logItem(e));
     while (ul.children.length > LOG_MAX) ul.lastChild.remove();
   }
-  if (!known) renderLogKinds();
   renderLogCount();
 }
 
-// Newest first; kinds unticked in the kind menu are hidden (kinds seen for the first time are shown).
+// Newest first; kinds unticked in the sme-sim-common kind filter are hidden (kinds seen for the first time are shown).
 function renderLog() {
   const ul = $("log");
   ul.innerHTML = "";
+  if (S.logf) S.logf.update(S.events);
   for (const e of logShown()) ul.prepend(logItem(e));
-  renderLogKinds();
   renderLogCount();
 }
 
 function renderLogCount() {
-  $("logCount").textContent = S.logHide.size ? `(${logShown().length} / ${S.events.length})` : `(${S.events.length})`;
-}
-
-// Kind multi-select (issue #25): one checkbox per kind present in the log, plus all / none.
-function renderLogKinds() {
-  const kinds = [...new Set(S.events.map(logKind))].sort();
-  const shown = kinds.filter((k) => !S.logHide.has(k)).length;
-  $("logKindSum").textContent = shown === kinds.length ? t("log.kinds.all") : t("log.kinds.some", { n: shown, total: kinds.length });
-  $("logKindList").innerHTML = kinds.map((k) => `<label><input type="checkbox" value="${esc(k)}" ${S.logHide.has(k) ? "" : "checked"}> ${esc(k)}</label>`).join("")
-    + `<div class="logkindbtns"><button type="button" class="btn small" data-all="1">${esc(t("log.kinds.selectAll"))}</button>`
-    + `<button type="button" class="btn small" data-all="0">${esc(t("log.kinds.selectNone"))}</button></div>`;
-}
-
-function onLogKind(e) {
-  const el = e.target;
-  if (el.matches("input[type=checkbox]")) {
-    if (el.checked) S.logHide.delete(el.value); else S.logHide.add(el.value);
-  } else if (el.dataset.all) {
-    S.logHide = el.dataset.all === "1" ? new Set() : new Set(S.events.map(logKind));
-  } else return;
-  renderLog();
-}
-
-// CSV of the events the kind filter shows (same format as the request log export).
-function exportEvents() {
-  downloadCsv("bacnet-events", ["time", "level", "kind", "message"],
-    logShown().map((e) => [new Date(e.t * 1000).toISOString(), e.level, logKind(e), e.message]));
-}
-
-// UTF-8 BOM so that Excel opens the file correctly.
-function downloadCsv(prefix, header, rows) {
-  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [header.join(","), ...rows.map((r) => r.map(q).join(","))];
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" }));
-  a.download = `${prefix}-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const n = logShown().length;
+  $("logCount").textContent = n !== S.events.length ? `(${n} / ${S.events.length})` : `(${S.events.length})`;
 }
 
 function toggleLog() {
@@ -984,93 +926,11 @@ function yamlDialog(title, text, onApply) {
   $("dlgYaml").showModal();
 }
 
-// Behavior editor: the type list and parameter form come from GET /api/behaviors (sme_bacnet_sim.behaviors).
-let behSchema = null;
-
-// A flat behavior mapping as YAML: JSON scalars are valid YAML, so no YAML library is needed.
-function behaviorYaml(spec) {
-  return Object.entries(spec || {}).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n");
-}
-
-function behaviorForm(type, spec) {
-  const box = $("behParams");
-  box.innerHTML = "";
-  const def = behSchema.find((s) => s.type === type);
-  if (!def) return;
-  for (const p of def.params) {
-    const lab = document.createElement("label");
-    lab.textContent = p.required ? `${p.name} *` : p.name;
-    let el;
-    if (p.kind === "bool") {
-      el = document.createElement("input"); el.type = "checkbox"; el.checked = Boolean(spec[p.name] ?? p.default);
-    } else if (p.kind === "choice") {
-      el = document.createElement("select"); p.choices.forEach((c) => el.add(new Option(c, c)));
-      el.value = spec[p.name] ?? p.default;
-    } else {
-      el = document.createElement("input");
-      el.type = p.kind === "number" ? "number" : "text";
-      if (p.kind === "number") el.step = "any";
-      el.value = spec[p.name] ?? "";
-      el.placeholder = p.default ?? (p.kind === "expr" ? t("beh.expr.ph") : "");
-    }
-    el.dataset.param = p.name; el.dataset.kind = p.kind;
-    lab.append(el);
-    box.append(lab);
-  }
-}
-
-// Form -> behavior mapping; empty fields are left out (the sme-sim-common default applies).
-function behaviorCollect() {
-  const type = $("behType").value;
-  if (type === "none") return null;
-  const spec = { type };
-  $("behParams").querySelectorAll("[data-param]").forEach((el) => {
-    const k = el.dataset.param;
-    if (el.dataset.kind === "bool") { if (el.checked) spec[k] = true; return; }
-    const v = el.value.trim();
-    if (v === "") return;
-    spec[k] = el.dataset.kind !== "choice" && !isNaN(Number(v)) ? Number(v) : v;
-  });
-  return spec;
-}
-
-function behaviorAdvanced(on) {
-  $("behAdv").checked = on;
-  if (on) $("behYaml").value = behaviorYaml(behaviorCollect());
-  $("behYaml").hidden = !on;
-  $("behParams").hidden = on;
-  $("behType").disabled = on;
-}
-
+// Behavior editor: sme-sim-common's (form from GET /api/behaviors, PUT /api/devices/{id}/points/{key}/behavior).
 async function openBehavior(d, o) {
-  try { behSchema = behSchema || await api("GET", "/api/behaviors"); } catch (e) { toast(e.message); return; }
-  const spec = o.behavior_spec || {};
-  const known = behSchema.find((s) => s.type === spec.type);
-  const sel = $("behType");
-  sel.innerHTML = "";
-  sel.add(new Option(t("beh.none"), "none"));
-  behSchema.forEach((s) => sel.add(new Option(s.type, s.type)));
-  sel.value = known ? spec.type : "none";
-  sel.onchange = () => behaviorForm(sel.value, sel.value === spec.type ? spec : {});
-  behaviorForm(sel.value, spec);
-  $("behTitle").textContent = t("beh.title", { object: o.name });
-  $("behErr").textContent = "";
-  // Keys the form does not know (or an unknown type) open in YAML mode so nothing is lost.
-  const extra = known && Object.keys(spec).some((k) => k !== "type" && !known.params.some((p) => p.name === k));
-  const adv = Boolean(extra || (spec.type && !known && spec.type !== "none"));
-  behaviorAdvanced(adv);
-  if (adv) $("behYaml").value = behaviorYaml(spec);
-  $("behAdv").onchange = (e) => behaviorAdvanced(e.target.checked);
-  $("behApply").onclick = async (ev) => {
-    ev.preventDefault();
-    const body = $("behAdv").checked ? { yaml: $("behYaml").value } : { behavior: behaviorCollect() };
-    try {
-      await api("PUT", `/api/devices/${d.device_id}/objects/${o.k}/behavior`, body);
-      $("dlgBeh").close();
-      setSnapshot(await api("GET", "/api/state"));
-    } catch (e) { $("behErr").textContent = e.message; }
-  };
-  $("dlgBeh").showModal();
+  const r = await Shell.behaviorEditor({ device: d.device_id, point: o.k, spec: o.behavior_spec || {},
+    title: t("beh.title", { object: o.name }) });
+  if (r) setSnapshot(await api("GET", "/api/state"));
 }
 
 async function editDevice(id) {
@@ -1298,7 +1158,7 @@ const setSim = (body) => api("POST", "/api/simulation", body).catch((e) => toast
 const toggleRun = () => { if (S.snap) setSim({ running: !S.snap.simulation.running }); };
 const saveConfig = () => api("POST", "/api/config/save").then((r) => {
   toast(t("common.config.saved", { path: r.path }), "ok");
-  if (S.snap) { S.snap.dirty = false; renderDirty(); }
+  Shell.refreshDirty();
 }).catch((e) => toast(e.message));
 
 async function importFiles(e) {
@@ -1307,89 +1167,29 @@ async function importFiles(e) {
   const files = [...e.target.files]; if (!files.length) return;
   try {
     const fd = new FormData(); files.forEach((f) => fd.append("file", f));
-    // Every import replaces the devices (EDE / Excel keep the network and simulation settings), so the config
-    // text before it is kept for "Restore previous config" (PUT /api/config).
-    let before = null;
-    try { before = await api("GET", "/api/config?format=yaml"); } catch (_) { /* no restore offered */ }
+    // Every import replaces the devices (EDE / Excel keep the network and simulation settings); the answer's undo
+    // token restores the configuration from before it (sme-sim-common).
     const r = await api("POST", "/api/config/import", fd);
-    const warnings = (r && r.warnings) || [];
-    const offerUndo = () => {
-      if (typeof before !== "string") return;
-      showUndo(t("undo.import"), async () => {
-        await api("PUT", "/api/config", before, true);
-        toast(t("undo.importDone"), "ok");
-      }, 30);
-    };
-    if (warnings.length) {
+    const offerUndo = () => { if (r && r.undo) Shell.undoBar(t("undo.import"), r.undo, 30); };
+    if (r && r.warnings && r.warnings.length) {
       // The undo bar is offered once the dialog is closed, so its countdown does not run behind the modal.
-      showImportResult(t("importres.warned", { n: warnings.length }), warnings, files[0].name, false).then(offerUndo);
+      Shell.importResult(r, { file: files[0].name }).then(offerUndo);
     } else {
       toast(t("import.ok"), "ok");
       offerUndo();
     }
   } catch (er) {
-    const errs = er.errors || [];
-    toast(t("import.fail", { msg: errs.length ? (er.summary || t("importres.failed", { n: errs.length })) : er.message }));
-    showImportResult(errs.length ? t("importres.failed", { n: errs.length }) : t("importres.failed1"),
-      errs.length ? errs : [er.summary || er.message], files[0].name, true);
+    toast(t("import.fail", { msg: er.summary || er.message }));
+    Shell.importResult(er.body && typeof er.body === "object" ? er.body : { ok: false, error: er.message },
+      { file: files[0].name });
   }
   e.target.value = "";
-}
-
-// ------------------------------------------------------------------ import result dialog (issue #24)
-
-// Split one import message into sheet / row / column / text. The importers report plain strings:
-// Excel "<sheet> row N, column 'x': reason" or "<sheet>: reason", EDE "line N: reason"; others are kept whole.
-function parseImportMsg(text, xlsx) {
-  let m = /^line (\d+): ([\s\S]*)$/.exec(text);
-  if (m) return { sheet: "", row: m[1], col: "", msg: m[2] };
-  if (!xlsx) return { sheet: "", row: "", col: "", msg: text };
-  m = /^(\S+) row (\d+)(?:, column (['"])(.*?)\3)?: ([\s\S]*)$/.exec(text);
-  if (m) return { sheet: m[1], row: m[2], col: m[4] || "", msg: m[5] };
-  m = /^(\S+): ([\s\S]*)$/.exec(text);
-  if (m && m[1] !== "workbook") return { sheet: m[1], row: "", col: "", msg: m[2] };
-  return { sheet: "", row: "", col: "", msg: text };
-}
-
-async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* not a secure context */ }
-  const ta = document.createElement("textarea");
-  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-  $("dlgImport").appendChild(ta); ta.select();
-  let ok = false;
-  try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
-  ta.remove();
-  return ok;
-}
-
-// Show every import error / warning in a table; resolves when the dialog is closed.
-function showImportResult(summary, msgs, fileName, failed) {
-  const xlsx = /\.xlsx$/i.test(fileName || "");
-  $("importSummary").textContent = summary;
-  $("importSummary").classList.toggle("bad", failed);
-  $("importFile").textContent = fileName || "";
-  $("importRows").innerHTML = msgs.map((text) => {
-    const p = parseImportMsg(String(text), xlsx);
-    return `<tr><td>${esc(p.sheet)}</td><td>${esc(p.row)}</td><td>${esc(p.col)}</td><td>${esc(p.msg)}</td></tr>`;
-  }).join("");
-  $("importCopy").onclick = async () => {
-    const ok = await copyText([`${summary} (${fileName || ""})`, ...msgs].join("\n"));
-    toast(ok ? t("importres.copied") : t("importres.copyFail"), ok ? "ok" : "error");
-  };
-  const dlg = $("dlgImport");
-  return new Promise((resolve) => {
-    if (dlg.open) dlg.close();
-    dlg.addEventListener("close", () => resolve(), { once: true });
-    dlg.showModal();
-  });
 }
 
 // ------------------------------------------------------------------ shell / menus
 
 Shell.init({
   ...PRODUCT,
-  // sme-sim-common >= 1.4 adds its own unsaved marker; this UI already has dirtyInd (ignored by older shells).
-  features: { dirty: false },
   vendor: Shell.vendors.smartEdge,
   about: [["about.stack", t("about.stack.value")]],
   // A function so Shell.helpMenu() sees the links passed above.
@@ -1438,7 +1238,6 @@ Shell.setStatus(`
   <span class="st-clock" id="clock" title="${esc(t("common.sim.time"))}">--:--</span>
   <a class="st-hint" id="reqHint" target="_blank" rel="noopener" hidden>ⓘ ${esc(t("req.hint"))}</a>
   <button type="button" class="st-req" id="reqInd" title="${esc(t("req.ind.title"))}">${esc(t("req.ind", { n: 0 }))}</button>
-  <button type="button" class="st-dirty" id="dirtyInd" hidden>${esc(t("status.dirty"))}</button>
   <button type="button" class="st-run" id="runInd"><span class="st-run-lbl"></span></button>
   <button type="button" class="st-net" id="netinfo">${esc(t("common.backend.connecting"))}</button>
   <span class="conn off" id="conn" role="img" title="${esc(t("common.backend.disconnected"))}" aria-label="${esc(t("common.backend.disconnected"))}"></span>`);
@@ -1449,19 +1248,16 @@ function setConn(on) {
   c.classList.toggle("off", !on); c.title = label; c.setAttribute("aria-label", label);
 }
 
-// Unsaved changes (snapshot "dirty": the running config differs from the config file; only configuration
-// changes count, not simulated or written values). Save is enabled only then; a marker sits in the status area.
-const unsaved = () => !!(S.snap && S.snap.config_path && S.snap.dirty);
-
-function renderDirty() {
-  const path = S.snap && S.snap.config_path, dirty = unsaved();
+// Unsaved changes: sme-sim-common's marker (#sh-dirty, fed with the /ws messages through Shell.onMessage) shows
+// them; File > Save is enabled only then (and only with a config file: without one, Export is the way out).
+function renderSaveItem() {
+  const path = S.snap && S.snap.config_path, dirty = !!(path && Shell.dirty);
   Shell.updateItem("file.save", {
     disabled: !dirty,
     title: !path ? t("menu.file.save.none") : dirty ? t("common.config.save.title", { path }) : t("menu.file.save.clean", { path }),
   });
-  const ind = $("dirtyInd");
-  if (ind) { ind.hidden = !dirty; if (path) ind.title = t("status.dirty.title", { path }); }
 }
+window.addEventListener("shell:dirtychange", renderSaveItem);
 
 function renderNet(n) {
   const net = t("net.info", { bind: n.bind, router: n.router_device_id, vnet: n.virtual_network }) + (n.mode === "bbmd" ? t("net.bbmd") : "")
@@ -1584,7 +1380,7 @@ function renderRequests() {
 
 // CSV of the filtered entries (all of them, not only the rows shown); UTF-8 BOM so Excel opens it correctly.
 function exportRequests() {
-  downloadCsv("bacnet-requests", ["time", "source", "device", "service", "object", "property", "value", "priority", "result"],
+  Shell.downloadCsv(`bacnet-requests-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}`, ["time", "source", "device", "service", "object", "property", "value", "priority", "result"],
     reqFiltered().map((e) => [new Date(e.t * 1000).toISOString(), e.src, e.dev ?? "broadcast", e.svc, e.obj, e.prop, e.val, e.prio, e.res]));
 }
 
@@ -1594,6 +1390,7 @@ function connect() {
   ws.onclose = () => { setConn(false); setTimeout(connect, 2000); };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
+    Shell.onMessage(msg);  // the unsaved-changes marker reads the snapshot and {"type": "dirty"}
     if (msg.type === "snapshot") setSnapshot(msg.data);
     else if (msg.type === "values") applyChanges(msg);
     else if (msg.type === "log") addLog(msg.event);
@@ -1601,7 +1398,6 @@ function connect() {
       S.snap.network.foreign_device = msg.foreign_device; renderNet(S.snap.network);
     }
     else if (msg.type === "requests") onRequests(msg);
-    else if (msg.type === "dirty" && S.snap) { S.snap.dirty = msg.dirty; renderDirty(); }
     else if (msg.type === "sim" && S.snap) {
       S.snap.simulation.running = msg.running; S.snap.simulation.time_scale = msg.time_scale; renderSim(S.snap.simulation);
     }
@@ -1609,11 +1405,8 @@ function connect() {
 }
 
 $("runInd").onclick = toggleRun;
-$("dirtyInd").onclick = saveConfig;
 $("reqInd").onclick = openRequests;
 setInterval(renderReqInd, 15000);  // the "nothing received yet" hint appears after a few minutes
-// Closing / reloading the page with unsaved configuration changes asks first (the browser shows its own text).
-window.addEventListener("beforeunload", (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } });
 $("alarmInd").onclick = openAlarms;
 $("netinfo").onclick = openNetwork;
 $("fileImport").onchange = importFiles;
@@ -1633,9 +1426,7 @@ $("search").oninput = (e) => { S.filter = e.target.value; renderDevices(); rende
 $("trendClose").onclick = () => { $("trend").hidden = true; S.trend = null; document.querySelectorAll(".points tr.sel").forEach((r) => r.classList.remove("sel")); };
 $("logHead").onclick = () => $("logbar").classList.toggle("collapsed");
 $("logTools").onclick = (e) => e.stopPropagation();  // the kind menu and the CSV button do not collapse the bar
-$("logKindList").onchange = onLogKind;
-$("logKindList").onclick = (e) => { if (e.target.dataset.all) onLogKind(e); };
-$("logCsv").onclick = exportEvents;
+S.logf = Shell.logFilter("logTools", { name: "bacnet-events", onChange: renderLog });
 document.querySelectorAll("#quickFilters [data-qf]").forEach((b) => { b.onclick = () => toggleQuick(b.dataset.qf); });
 window.addEventListener("resize", drawTrend);
 window.addEventListener("shell:themechange", drawTrend);

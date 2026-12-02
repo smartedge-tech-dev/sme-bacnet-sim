@@ -30,5 +30,5 @@
   （`POST /api/devices/{id}/objects/bulk`）；不适用的点位（给 binary 点位写数值、对不可命令点位 relinquish、
   被 trend log / schedule / loop 引用的点位）会被跳过并在提示中列出，其余点位照常执行。
 - **撤销**：删除设备或点位后，*撤销* 栏保留 10 秒。撤销会恢复配置和值（present value 或 priority array、
-  out-of-service）；如果设备 ID 在此期间已被占用，则以下一个空闲 ID 恢复。导入（YAML / JSON、Excel、EDE，都会替换
+  out-of-service）；如果设备 ID 在此期间已被占用，则无法撤销。导入（YAML / JSON、Excel、EDE，都会替换
   设备）后，该栏在 30 秒内提供恢复导入前的配置。不支持多步撤销。

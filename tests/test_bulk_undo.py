@@ -101,7 +101,8 @@ def test_bulk_delete_refuses_referenced_points(tmp_path):
         assert p.key in engine.devices[d].by_key
 
 
-def test_device_delete_undo_and_id_conflict(tmp_path):
+def test_device_delete_undo_restores_values(tmp_path):
+    """sme-sim-common's device delete undo with the BACnet capture / restore hooks: the values come back."""
     with _client(tmp_path) as (engine, client):
         d, p = _pick(engine, lambda p: not p.commandable and p.cfg.type in ("analog-input", "analog-value"))
         client.post(f"/api/devices/{d}/objects/{p.key}/oos", json={"out_of_service": True})
@@ -109,23 +110,28 @@ def test_device_delete_undo_and_id_conflict(tmp_path):
         n = len(engine.config.devices)
         r = client.delete(f"/api/devices/{d}")
         assert r.status_code == 200 and r.json()["undo"]
-        token = r.json()["undo"]
-        # the id is taken again before the undo
-        assert client.post("/api/devices", json={"device_id": d, "name": "Other", "template": "custom"}).status_code == 200
-        r = client.post(f"/api/undo/{token}")
-        assert r.status_code == 200, r.text
-        new = r.json()["device_id"]
-        assert r.json()["renumbered"] and new != d
-        assert len(engine.config.devices) == n + 1
-        q = engine.devices[new].by_key[p.key]
+        r = client.post(f"/api/undo/{r.json()['undo']}")
+        assert r.json() == {"ok": True, "runtime_restored": True}
+        assert len(engine.config.devices) == n
+        q = engine.devices[d].by_key[p.key]
         assert q.obj.outOfService and float(q.obj.presentValue) == 42.0
 
 
-def test_device_delete_undo_same_id(tmp_path):
+def test_device_delete_undo_id_taken_is_a_conflict(tmp_path):
     with _client(tmp_path) as (engine, client):
         d = engine.config.devices[0].device_id
         token = client.delete(f"/api/devices/{d}").json()["undo"]
-        r = client.post(f"/api/undo/{token}")
-        assert r.json() == {"ok": True, "kind": "device", "device_id": d, "renumbered": False}
-        assert engine.config.devices[0].device_id == d
+        assert client.post("/api/devices", json={"device_id": d, "name": "Other", "template": "custom"}).status_code == 200
+        assert client.post(f"/api/undo/{token}").status_code == 409
         assert client.delete("/api/devices/4194001").status_code == 404
+
+
+def test_import_answers_an_undo_token(tmp_path):
+    with _client(tmp_path) as (engine, client):
+        before = engine.config_text
+        text = before.replace("devices:", "# imported\ndevices:", 1)
+        r = client.post("/api/config/import", files={"file": ("x.yaml", text.encode(), "application/x-yaml")})
+        assert r.status_code == 200 and r.json()["undo"], r.text
+        assert engine.config_text == text
+        assert client.post(f"/api/undo/{r.json()['undo']}").status_code == 200
+        assert engine.config_text == before
