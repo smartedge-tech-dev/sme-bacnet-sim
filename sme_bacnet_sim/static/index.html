@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <!-- Load order (sme-sim-common design §5): common shell CSS, then the product CSS (accent override). -->
   <link rel="stylesheet" href="/sme-sim-common/shell/shell.css?v=__SME_SIM_COMMON_VERSION__">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=__SME_BACNET_SIM_VERSION__">
   <!-- Loaded in <head> so the stored theme applies before first paint.
        __SME_SIM_COMMON_VERSION__ is replaced with the sme-sim-common version when GET / is served. -->
   <script src="/sme-sim-common/shell/shell.js?v=__SME_SIM_COMMON_VERSION__"
@@ -146,9 +146,9 @@
 <!-- Vendor preset (Shell.vendors.smartEdge + vendor.* strings) and common.* strings, then product strings. -->
 <script src="/sme-sim-common/vendor/vendor.js?v=__SME_SIM_COMMON_VERSION__"></script>
 <script src="/sme-sim-common/i18n/common.js?v=__SME_SIM_COMMON_VERSION__"></script>
-<script src="/static/i18n/en.js"></script>
-<script src="/static/i18n/ja.js"></script>
-<script src="/static/i18n/zh.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/i18n/en.js?v=__SME_BACNET_SIM_VERSION__"></script>
+<script src="/static/i18n/ja.js?v=__SME_BACNET_SIM_VERSION__"></script>
+<script src="/static/i18n/zh.js?v=__SME_BACNET_SIM_VERSION__"></script>
+<script src="/static/app.js?v=__SME_BACNET_SIM_VERSION__"></script>
 </body>
 </html>

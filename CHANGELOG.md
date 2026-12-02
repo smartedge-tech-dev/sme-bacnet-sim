@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- After an upgrade the browser no longer keeps using the cached `app.js` / `style.css` / UI translations: the
+  page now loads them with `?v=<version>`, so a new version is fetched without a forced reload (#36).
+
 ## [0.7.1] - 2026-12-02
 
 ### Fixed

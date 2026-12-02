@@ -34,6 +34,7 @@ def test_standard_routes():
     client = TestClient(create_app(engine))  # no lifespan: the BACnet stack is not started
     page = client.get("/").text
     assert "__SME_SIM_COMMON_VERSION__" not in page and 'data-storage="sme-bacnet-sim"' in page
+    assert client.get("/").headers["cache-control"] == "no-cache"
     assert client.get("/sme-sim-common/shell/shell.js").status_code == 200
     assert client.get("/api/config").text == text  # the file text, comments included
     assert client.get("/api/version").json()["version"] == __version__
@@ -139,3 +140,14 @@ def test_save_device_as_template(tmp_path):
     finally:
         REGISTRY.clear_user_templates()
         REGISTRY._user_dir = old_dir
+
+
+def test_product_assets_versioned():
+    """#36: the product's own assets carry ``?v=<product version>`` so an upgrade is not hidden by the browser cache."""
+    text = DEMO.read_text(encoding="utf-8")
+    client = TestClient(create_app(Engine(load_file(DEMO), config_path=str(DEMO), config_text=text)))
+    page = client.get("/").text
+    assert "__SME_BACNET_SIM_VERSION__" not in page
+    for asset in ("style.css", "app.js", "i18n/en.js", "i18n/ja.js", "i18n/zh.js"):
+        assert f'"/static/{asset}?v={__version__}"' in page
+        assert client.get(f"/static/{asset}?v={__version__}").status_code == 200
