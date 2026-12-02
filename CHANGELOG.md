@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-02
+
+### Fixed
+- Pausing the simulation or changing the time scale is no longer undone by the next device delete, duplicate or
+  undo when the config file has no `simulation:` block (sme-sim-common #17). Requires sme-sim-common 1.4.1
+  (`sme-sim-common[xlsx]>=1.4.1,<2`); the Windows exe and Linux archive bundle it.
+
 ## [0.7.0] - 2026-12-02
 
 ### Changed
