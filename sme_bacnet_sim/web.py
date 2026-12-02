@@ -30,7 +30,7 @@ from sme_sim_common.yaml_merge import config_data
 from . import __version__
 from .clipboard import duplicate_hook, paste_objects
 from .config import DeviceConfig, SimConfig, dump_yaml, parse_text
-from .ede import export_ede_zip, import_ede_files
+from .ede import EdeImportError, export_ede_zip, import_ede_files
 from .importloc import make_locator
 from .engine import Engine, locate_build_error
 from .netsettings import apply_network, list_interfaces, network_view
@@ -422,11 +422,14 @@ def simulation_hook(engine: Engine, rest: Dict[str, Any]) -> Optional[Dict[str, 
     return {k: v for k, v in engine.config.simulation.model_dump().items() if k not in ("running", "time_scale")}
 
 
-def import_ede(engine: Engine, files: Dict[str, bytes]) -> Tuple[SimConfig, List[str], None, Any]:
+def import_ede(engine: Engine, files: Dict[str, bytes]) -> Tuple[Optional[SimConfig], List[Any], None, Any]:
     """EDE import: main CSV (+ state-text CSV) or a zip of both. The 4th item locates an error of the imported
     configuration at its CSV line (sme-sim-common ``locate``, #44)."""
     locations: Dict[str, Any] = {}
-    cfg, warnings = import_ede_files(files, base=engine.config, locations=locations)
+    try:
+        cfg, warnings = import_ede_files(files, base=engine.config, locations=locations)
+    except EdeImportError as e:  # #47: unreadable numeric cells -> 400 with CSV / row / column per cell
+        return None, list(e.errors), None, None
     return cfg, warnings, None, make_locator(locations, cfg)
 
 
