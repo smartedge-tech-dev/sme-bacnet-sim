@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from bacpypes3.errors import ExecutionError
 from sme_sim_common.undo import UndoConflict, UndoStore
+from sme_sim_common.yaml_merge import config_data
 
 from .config import BINARY_TYPES, MULTISTATE_TYPES, SimConfig
 from .engine import Engine, Point
@@ -91,7 +92,7 @@ async def restore_device(engine: Engine, device_id: int, values: Dict[str, Any])
 
 async def undo_points(engine: Engine, entry: Dict[str, Any]) -> Dict[str, Any]:
     """Undo a bulk point delete; :class:`UndoConflict` (409) when the device is gone."""
-    data = engine.config.model_dump(exclude_none=True)
+    data = config_data(engine.config)  # set fields only: the merged config text stays minimal (#40)
     device_id = entry["device_id"]
     d = next((x for x in data["devices"] if x["device_id"] == device_id), None)
     if d is None:

@@ -55,9 +55,12 @@ from . import __version__
 
 from . import __version__
 from .behaviors import Behavior, ident, make_behavior
+import yaml
+from sme_sim_common.yaml_merge import config_data, merge_yaml_text
+
 from .config import dump_yaml
 from .config import (
-    ACCUMULATOR, ANALOG_TYPES, BINARY_TYPES, CALENDAR, CONTROL_TYPES, INPUT_TYPES, LOOP, MULTISTATE_TYPES,
+    ACCUMULATOR, ANALOG_TYPES, OBJECT_TYPE_ALIASES, BINARY_TYPES, CALENDAR, CONTROL_TYPES, INPUT_TYPES, LOOP, MULTISTATE_TYPES,
     EVENT_ENROLLMENT, FILE, LIFE_SAFETY_TYPES, NOTIFICATION_CLASS, PROGRAM, SPECIAL_TYPES, PULSE_CONVERTER, REAL_TYPES,
     SCHEDULE, TREND_LOG, WEEKDAYS, DeviceConfig, ObjectConfig, RecipientConfig, SimConfig, parse_calendar_entry,
 )
@@ -791,7 +794,30 @@ class DeviceRuntime:
 # --------------------------------------------------------------------------- engine
 
 
+def _keep_type_spelling(data: Dict[str, Any], base: Dict[str, Any]) -> None:
+    """Object types are normalized on load (``av`` -> ``analog-value``): keep the spelling of the text for objects
+    whose type did not change, so that the merge does not rewrite them."""
+    base_devs = {d.get("device_id"): d for d in base.get("devices") or [] if isinstance(d, dict)}
+    for d in data.get("devices") or []:
+        bd = base_devs.get(d.get("device_id"))
+        if not isinstance(bd, dict):
+            continue
+        base_objs = {o.get("name"): o for o in bd.get("objects") or [] if isinstance(o, dict)}
+        for o in d.get("objects") or []:
+            bt = (base_objs.get(o.get("name")) or {}).get("type")
+            if isinstance(bt, str) and OBJECT_TYPE_ALIASES.get(bt.strip().lower(), bt.strip().lower()) == o.get("type"):
+                o["type"] = bt
+
+
+# Simulation settings the UI / API change at run time (pause, speed): in ``config_text`` they keep the value of the
+# text unless the config to render sets them to something other than the running value (import of a Network sheet).
+RUNTIME_SIMULATION_KEYS = ("running", "time_scale")
+
+
 class Engine:
+    # sme-sim-common 1.5 YAML round-trip (#40): list items are matched by these keys when the config text is merged
+    yaml_identity_keys: Dict[str, Any] = {"devices": "device_id", "devices[].objects": "name"}
+
     def __init__(self, config: SimConfig, config_path: Optional[str] = None, config_text: Optional[str] = None):
         self.config = config
         self.config_path = config_path
@@ -878,9 +904,45 @@ class Engine:
 
     def config_changed(self) -> None:
         """The config objects were changed in place (runtime persistence, CreateObject / DeleteObject, bulk delete):
-        re-dump the config text so that Save writes the change, and broadcast a dirty-state change."""
-        self.config_text = dump_yaml(self.config)
+        merge them into the config text so that Save writes the change, and broadcast a dirty-state change."""
+        for d in self.config.devices:  # lists changed in place (append / slice) count as set for the merge
+            if d.objects:
+                d.__pydantic_fields_set__.add("objects")
+            if d.removed is not None:
+                d.__pydantic_fields_set__.add("removed")
+        self.config_text = self.render_config_text(self.config)
         self._sync_dirty()
+
+    def render_config_text(self, config: SimConfig, base: Optional[str] = None,
+                           live: Optional[Any] = None) -> str:
+        """New ``config_text`` for ``config`` (sme-sim-common 1.5 ``render_config_text``, also used by its device
+        routes and imports): the fields that were set merged into ``base`` (default the current text), so comments,
+        key order and layout of unchanged nodes stay as they are (#40).  ``simulation.running`` / ``time_scale``
+        equal to the running values (``live``, default the engine's simulation settings) are run-time state and keep
+        the value of the text (or stay out of it)."""
+        if base is None:
+            base = self.config_text or ""
+        data = config_data(config)
+        try:
+            parsed = yaml.safe_load(base) if base.strip() else None
+        except yaml.YAMLError:
+            parsed = None
+        if isinstance(data, dict) and isinstance(parsed, dict):
+            _keep_type_spelling(data, parsed)
+        sim = data.get("simulation") if isinstance(data, dict) else None
+        if isinstance(sim, dict):
+            live = self.config.simulation if live is None else live
+            base_sim = parsed.get("simulation") if isinstance(parsed, dict) else None
+            base_sim = base_sim if isinstance(base_sim, dict) else {}
+            for k in RUNTIME_SIMULATION_KEYS:
+                if k in sim and sim[k] == getattr(live, k):
+                    if k in base_sim:
+                        sim[k] = base_sim[k]
+                    else:
+                        del sim[k]
+            if not sim and not (isinstance(parsed, dict) and "simulation" in parsed):
+                del data["simulation"]
+        return merge_yaml_text(base, data, self.yaml_identity_keys)
 
     def log(self, kind: str, text: str) -> Dict[str, Any]:
         """Log a BACnet event of category ``kind`` (alarm, bacnet-write, config, error ...)."""
@@ -1134,7 +1196,7 @@ class Engine:
                 await asyncio.sleep(0.3)
                 self._build(old, self._prepare(old))
                 raise
-            self.config_text = text if text is not None else dump_yaml(config)
+            self.config_text = text if text is not None else self.render_config_text(config, live=old.simulation)
         self.publish({"type": "reload"})
         self._sync_dirty()
 
@@ -1555,7 +1617,7 @@ class Engine:
     def _persist(self, rt: DeviceRuntime, cfg: ObjectConfig, **fields: Any) -> None:
         """Keep runtime changes of an object in the device config (persisted by Save / Export).
 
-        The config text is re-dumped (as for device edits: comments are lost on the next Save), so that Save
+        The change is merged into the config text (comments and layout of the rest are kept), so that Save
         writes the change and the config becomes dirty."""
         for k, v in fields.items():
             setattr(cfg, k, v)
