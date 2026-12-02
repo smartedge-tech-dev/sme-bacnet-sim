@@ -78,7 +78,6 @@ def test_build_error_of_device_put_and_import_is_located(tmp_path):
         assert engine.config_text == YAML  # kept
 
 
-@pytest.mark.xfail(strict=True, reason="sme-sim-common#53: PUT /api/config does not locate reload errors")
 def test_build_error_has_path_and_line(tmp_path):
     with _client(tmp_path) as (engine, client):
         bad = YAML.replace("value: 2.0", "value: [oops]")
