@@ -48,6 +48,9 @@ def started(monkeypatch):
         def mark_dirty(self):
             seen["dirty"] = True
 
+        def set_cli_network(self, values):
+            seen["cli_network"] = values
+
     monkeypatch.setattr(cli, "Engine", FakeEngine)
     monkeypatch.setattr(cli, "create_app", lambda engine: engine)
     monkeypatch.setattr(cli, "run_web", lambda app, args, name: None)
@@ -111,7 +114,10 @@ def test_not_frozen_main_runs_on_user_config(home, started, monkeypatch):
     assert DEMO.read_bytes() == demo and not started["dirty"]
 
 
-def test_command_line_overrides_mark_dirty(home, started, monkeypatch):
+def test_command_line_overrides_are_run_time_only(home, started, monkeypatch):
+    """#51: the file text is kept and the config is not unsaved; the override is handed to the engine."""
     monkeypatch.delattr(sys, "frozen", raising=False)
     assert cli.main(["--bacnet-port", "47999"]) == 0
-    assert started["config_text"] is None and started["dirty"]
+    user = home / ".sme-bacnet-sim" / "config.yaml"
+    assert started["config_text"] == user.read_text(encoding="utf-8-sig") and not started["dirty"]
+    assert started["cli_network"] == {"port": 47999}

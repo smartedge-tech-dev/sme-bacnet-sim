@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 from sme_sim_common.cli import add_common_args, run_validate, run_web
+from sme_sim_common.yaml_merge import config_data
 
 from . import __version__
 from .config import ForeignDeviceConfig, SimConfig, load_file
@@ -150,19 +151,19 @@ def main(argv=None) -> int:
     except Exception as e:
         print(f"config error: {e}", file=sys.stderr)
         return 2
-    before = cfg.network.model_dump()
+    before = config_data(cfg.network)
     try:
         apply_cli_overrides(cfg, args)
     except ValueError as e:
         print(f"argument error: {e}", file=sys.stderr)
         return 2
-    overridden = cfg.network.model_dump() != before
-    if overridden:
-        text = None  # command line overrides: the running config text is re-dumped (comments are lost on save)
+    after = config_data(cfg.network)
+    # command line overrides apply to the running stack only: the config text stays the file's text, so the
+    # config is not unsaved and Save keeps the file's comments and its own network values (#51)
+    overrides = {k: v for k, v in after.items() if before.get(k) != v}
 
     engine = Engine(cfg, config_path=path, config_text=text)
-    if overridden and path:
-        engine.mark_dirty()  # the running config differs from the file until it is saved
+    engine.set_cli_network(overrides)
     print_banner()
     run_web(create_app(engine), args, name="SME BACnetSim")
     return 0

@@ -875,6 +875,9 @@ class Engine:
         # Text last written to (or read from) the config file; ``dirty`` = config_text differs from it.
         # None = the running config differs from the file in an unknown way (command line overrides).
         self.saved_text: Optional[str] = self.config_text
+        # Network keys overridden on the command line (--ip, --bacnet-port, --foreign-bbmd / --foreign-ttl) with
+        # their running value (``config_data`` form): run-time only, the config text keeps the value of the file (#51).
+        self.cli_network: Dict[str, Any] = {}
         self._dirty_sent = False  # last broadcast {"type": "dirty"} value (sme-sim-common contract)
         self.devices: Dict[int, DeviceRuntime] = {}
         self.router_app: Optional[Application] = None
@@ -998,6 +1001,18 @@ class Engine:
                         del sim[k]
             if not sim and not (isinstance(parsed, dict) and "simulation" in parsed):
                 del data["simulation"]
+        net = data.get("network") if isinstance(data, dict) else None
+        if self.cli_network and isinstance(net, dict):  # command line overrides stay out of the text (#51)
+            base_net = parsed.get("network") if isinstance(parsed, dict) else None
+            base_net = base_net if isinstance(base_net, dict) else {}
+            for k, v in self.cli_network.items():
+                if k in net and net[k] == v:
+                    if k in base_net:
+                        net[k] = base_net[k]
+                    else:
+                        del net[k]
+            if not net and not (isinstance(parsed, dict) and "network" in parsed):
+                del data["network"]
         return merge_yaml_text(base, data, self.yaml_identity_keys, normalize=self.yaml_normalize, donor=donor)
 
     def log(self, kind: str, text: str) -> Dict[str, Any]:
@@ -1247,7 +1262,22 @@ class Engine:
         self.router_app = None
         self.devices = {}
 
+    def set_cli_network(self, values: Dict[str, Any]) -> None:
+        """Command line network overrides (``config_data`` form of the overridden ``network`` keys): they apply to
+        the running stack only; the config text and the file keep their own values (#51)."""
+        self.cli_network = dict(values)
+
+    def _with_cli_network(self, config: SimConfig) -> SimConfig:
+        """``config`` with the command line network overrides in force (a reload from a text, e.g. PUT /api/config,
+        keeps them: the text holds the file's values)."""
+        if not self.cli_network:
+            return config
+        net = {**config_data(config.network), **self.cli_network}
+        config.network = type(config.network).model_validate(net)
+        return config
+
     async def reload(self, config: SimConfig, text: Optional[str] = None) -> None:
+        config = self._with_cli_network(config)
         runtimes = self.prepare_checked(config)  # validate before touching the running stack
         async with self._lock:
             old = self.config
