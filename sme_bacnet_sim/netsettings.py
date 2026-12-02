@@ -173,6 +173,8 @@ async def apply_network(engine: Any, data: Dict[str, Any]) -> Dict[str, Any]:
     cur_ip, _, cur_port = engine.bind_address.rpartition(":")
     if (new_ip, str(net.port)) != (_host(cur_ip), cur_port):  # our own socket holds the current address
         check_port_free(new_ip, net.port)
+    if hasattr(engine, "set_cli_network"):  # the settings applied here replace the command line overrides (#51)
+        engine.set_cli_network({})
     try:  # keep the comments of the running config text; only the network block changes
         text = replace_yaml_block(engine.config_text, "network", net.model_dump(exclude_none=True))
     except ValueError:
