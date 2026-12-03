@@ -6,6 +6,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-03
+
+### Fixed
+- The Windows executable, the Docker image, the wheel / sdist and the GitHub release now ship `LICENSE` and a new
+  `THIRD-PARTY-NOTICES`: a summary of the third-party components (bacpypes3, sme-sim-common, FastAPI, uvicorn and
+  their dependencies with license and home page, CPython, the PyInstaller bootloader exception, where to get the
+  source of the Debian base image). The full license texts and copyright notices are in `THIRD-PARTY-LICENSES.txt`,
+  generated at build time with `python -m sme_sim_common.third_party_licenses` (CPython's license included) and
+  shipped inside the exe, in the Docker image (`/app`) and as a release asset (#57).
+
+### Changed
+- Copyright holder is now smartedge-tech.com (`LICENSE`, docs, README).
+- `pyproject.toml` declares the license as an SPDX expression (`license = "MIT"`) with `license-files`;
+  building needs setuptools 77 or later.
+- Requires sme-sim-common 2.0.1 (pinned exactly): the web UI footer and the About dialog now show
+  `© {year} smartedge-tech.com · MIT License · v{version}`, and the Windows executable carries the
+  sme-sim-common license file (#59).
+
 ## [0.8.0] - 2026-12-02
 
 ### Breaking
@@ -335,7 +353,14 @@ First public release.
   property table, copy and paste of devices and objects; English, Japanese and Simplified Chinese.
 - Distribution as a Windows exe and a Docker image (`ghcr.io/smartedge-tech-dev/sme-bacnet-sim`).
 
-[Unreleased]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.7.2...v0.8.0
+[0.7.2]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.7.1...v0.7.2
+[0.7.1]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.6.1...v0.7.0
+[0.6.1]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/smartedge-tech-dev/sme-bacnet-sim/compare/v0.5.0...v0.5.1
