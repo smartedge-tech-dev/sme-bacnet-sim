@@ -50,3 +50,23 @@ jobs:
               assert any(n.count("/") == 1 and n.endswith("/" + lic) for n in members), f"{lic} missing from sdist"
           print("license files OK")
           PY
+
+  # The Dockerfile must build before a release tag does it (single arch, no push),
+  # and the image must carry the license files (#57, #60).
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t sme-bacnet-sim:ci .
+      - run: docker run --rm sme-bacnet-sim:ci python -m sme_bacnet_sim --version
+      - name: License files are in the image
+        run: |
+          docker run --rm sme-bacnet-sim:ci sh -c '
+            set -e
+            test -s /app/LICENSE
+            test -s /app/THIRD-PARTY-NOTICES
+            f=/app/THIRD-PARTY-LICENSES.txt
+            test -s "$f"
+            for pkg in uvloop bacpypes3 sme-sim-common; do grep -q "^$pkg " "$f" || { echo "missing: $pkg"; exit 1; }; done
+            grep -q "^Python 3.*(PSF-2.0)" "$f" || { echo "missing: CPython"; exit 1; }
+            echo "license files OK"'
