@@ -879,4 +879,9 @@ SME BACnetSim への機能追加や、お使いのデバイスまたは EMS と�
 
 ## ライセンス
 
-[MIT](LICENSE)
+[MIT](LICENSE)、Copyright (c) 2026 smartedge-tech.com。第三者コンポーネント（bacpypes3、sme-sim-common、FastAPI、
+uvicorn、Python など）とそのライセンスの概要は [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) にまとめています（Windows
+実行ファイル、Docker イメージ、PyPI パッケージに同梱）。ライセンス全文は `THIRD-PARTY-LICENSES.txt` にあり、Windows
+実行ファイルと Docker イメージのビルド時に生成して同梱します（GitHub リリースにも添付）。
+
+BACnet は ASHRAE の登録商標です。本プロジェクトは ASHRAE とは関係がなく、ASHRAE の承認を受けたものではありません。

@@ -10,6 +10,11 @@ RUN apt-get update \
 
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --prefix=/install -r /tmp/requirements.txt
+# Full license texts of the packages installed above, for this architecture (CPython's LICENSE.txt included)
+RUN PYTHONPATH="$(python -c 'import sysconfig; print(sysconfig.get_path("purelib", vars={"base": "/install"}))')" \
+    python -m sme_sim_common.third_party_licenses -r /tmp/requirements.txt --prefix /install \
+        --name "SME BACnetSim" \
+        -o /licenses/THIRD-PARTY-LICENSES.txt
 
 
 FROM python:3.12-slim
@@ -27,6 +32,8 @@ COPY --from=builder /install /usr/local
 WORKDIR /app
 COPY sme_bacnet_sim ./sme_bacnet_sim
 COPY configs ./configs
+COPY LICENSE THIRD-PARTY-NOTICES ./
+COPY --from=builder /licenses/THIRD-PARTY-LICENSES.txt ./
 # `sme-bacnet-sim ...` works in the image too (e.g. `sme-bacnet-sim clone ...`), from any working directory
 RUN printf '#!/bin/sh\nexec python -m sme_bacnet_sim "$@"\n' > /usr/local/bin/sme-bacnet-sim \
     && chmod +x /usr/local/bin/sme-bacnet-sim

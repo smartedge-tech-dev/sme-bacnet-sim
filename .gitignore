@@ -231,3 +231,6 @@ site/
 # Internal working notes and local Claude Code settings
 ai/
 .claude/
+
+# Generated at build time by python -m sme_sim_common.third_party_licenses (never committed)
+THIRD-PARTY-LICENSES.txt

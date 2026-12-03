@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,11 +7,11 @@ name = "sme-bacnet-sim"
 dynamic = ["version"]
 description = "SME BACnetSim: a free BACnet/IP device simulator with a web UI"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES"]
 requires-python = ">=3.11"
 keywords = ["bacnet", "bacnet-ip", "bacnet-simulator", "simulator", "emulator", "building-automation", "bms", "ems", "bacpypes3"]
 classifiers = [
-  "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Topic :: Home Automation",
 ]

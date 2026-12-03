@@ -694,4 +694,9 @@ SME BACnetSim 由 **smart-edge** 开发——南京智届科技有限公司（Na
 
 ## 许可证
 
-[MIT](LICENSE)
+[MIT](LICENSE)，Copyright (c) 2026 smartedge-tech.com。第三方组件（bacpypes3、sme-sim-common、FastAPI、uvicorn、
+Python 等）及其许可证概要见 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)（随 Windows 可执行文件、Docker 镜像和
+PyPI 包分发）。许可证全文在 `THIRD-PARTY-LICENSES.txt` 中，构建 Windows 可执行文件和 Docker 镜像时生成并随之分发
+（也作为 GitHub Release 附件）。
+
+BACnet 是 ASHRAE 的注册商标。本项目与 ASHRAE 无关，也未获得 ASHRAE 的认可。
