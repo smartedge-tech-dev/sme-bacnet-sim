@@ -1,5 +1,6 @@
 site_name: SME BACnetSim
 site_url: https://smartedge-tech-dev.github.io/sme-bacnet-sim/
+copyright: © 2026 smartedge-tech.com
 site_description: Free, open-source BACnet/IP device simulator (BACnet server emulator) with a live web UI for Windows, Linux and Docker. Test a BMS, EMS or gateway without real BACnet devices.
 repo_url: https://github.com/smartedge-tech-dev/sme-bacnet-sim
 repo_name: smartedge-tech-dev/sme-bacnet-sim

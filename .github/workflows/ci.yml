@@ -29,3 +29,24 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt pytest httpx
       - run: python -m pytest -q
+
+  # The wheel must carry LICENSE and THIRD-PARTY-NOTICES in its .dist-info (pyproject license-files).
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build && python -m build
+      - name: License files are in the wheel's .dist-info and in the sdist
+        run: |
+          python - dist/*.whl dist/*.tar.gz <<'PY'
+          import sys, tarfile, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          members = tarfile.open(sys.argv[2]).getnames()
+          for lic in ("LICENSE", "THIRD-PARTY-NOTICES"):
+              assert any(".dist-info/" in n and n.endswith("/" + lic) for n in names), f"{lic} missing from .dist-info"
+              assert any(n.count("/") == 1 and n.endswith("/" + lic) for n in members), f"{lic} missing from sdist"
+          print("license files OK")
+          PY

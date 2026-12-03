@@ -895,4 +895,10 @@ Need a feature added to SME BACnetSim, or help integrating your devices or EMS? 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), Copyright (c) 2026 smartedge-tech.com. Third-party components (bacpypes3, sme-sim-common,
+FastAPI, uvicorn, Python and others) and their licenses are summarized in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)
+(ships with the Windows executable, the Docker image and the PyPI package). The full license texts are in
+`THIRD-PARTY-LICENSES.txt`, generated when the Windows executable and the Docker image are built and shipped with
+them (also attached to each GitHub release).
+
+BACnet is a registered trademark of ASHRAE. This project is not affiliated with or endorsed by ASHRAE.
