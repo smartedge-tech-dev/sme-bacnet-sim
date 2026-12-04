@@ -5,7 +5,7 @@ Playwright and writes PNGs (plus one animated GIF) to docs/assets/screenshots/<l
 
 Dev-only tool, not a runtime dependency:
 
-    pip install playwright pillow
+    pip install playwright pillow packaging
     python -m playwright install chromium
     python scripts/screenshots.py            # all languages
     python scripts/screenshots.py --lang en  # one language
@@ -22,10 +22,13 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.request
+from importlib import metadata
 from pathlib import Path
 
 import yaml
+from packaging.requirements import Requirement
 from PIL import Image
 from playwright.sync_api import Page, sync_playwright
 
@@ -36,6 +39,31 @@ LANGS = ("en", "ja", "zh")
 # header status not to be clipped) and scaled down on write; dialogs are shot on their own.
 MAX_WIDTH = 1024
 VIEWPORT = {"width": 1280, "height": 880}
+
+
+def check_deps() -> None:
+    """Refuse to shoot with an environment that does not match pyproject.toml.
+
+    The UI chrome (footer, About, brand) comes from sme-sim-common, so a stale install silently
+    produces screenshots of an older UI.
+    """
+    deps = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    problems = []
+    for dep in deps:
+        req = Requirement(dep)
+        if req.marker and not req.marker.evaluate():
+            continue
+        try:
+            installed = metadata.version(req.name)
+        except metadata.PackageNotFoundError:
+            problems.append(f"{req.name}: not installed (need {req.specifier or 'any'})")
+            continue
+        if not req.specifier.contains(installed, prereleases=True):
+            problems.append(f"{req.name}: {installed} installed, need {req.specifier}")
+    if problems:
+        lines = ["environment out of sync with pyproject.toml:", *(f"  {p}" for p in problems),
+                 f'fix: "{sys.executable}" -m pip install -e .']
+        raise SystemExit("\n".join(lines))
 
 
 def free_port() -> int:
@@ -212,6 +240,7 @@ def main() -> None:
     ap.add_argument("--wide-only", action="store_true", help="only retake the 1600x960 website shot (ja/overview-wide.png)")
     ap.add_argument("--warmup", type=float, default=20, help="seconds of simulation before the first shot")
     args = ap.parse_args()
+    check_deps()
     with tempfile.TemporaryDirectory() as tmp:
         proc = start_sim(demo_config(Path(tmp)))
         try:
