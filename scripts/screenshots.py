@@ -9,6 +9,7 @@ Dev-only tool, not a runtime dependency:
     python -m playwright install chromium
     python scripts/screenshots.py            # all languages
     python scripts/screenshots.py --lang en  # one language
+    python scripts/screenshots.py --wide-only  # only the 1600x960 website shot
 """
 
 from __future__ import annotations
@@ -110,13 +111,13 @@ def close_dialogs(page: Page) -> None:
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close())")
 
 
-def shoot(page: Page, lang: str, name: str, locator=None) -> None:
+def shoot(page: Page, lang: str, name: str, locator=None, max_width: int | None = MAX_WIDTH) -> None:
     path = OUT / lang / f"{name}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     (locator or page).screenshot(path=str(path))
     img = Image.open(path)
-    if img.width > MAX_WIDTH:  # e.g. the wide website shot: keep the layout, shrink the pixels
-        img.resize((MAX_WIDTH, img.height * MAX_WIDTH // img.width), Image.LANCZOS).save(path, optimize=True)
+    if max_width and img.width > max_width:  # README/docs shots: keep the layout, shrink the pixels
+        img.resize((max_width, img.height * max_width // img.width), Image.LANCZOS).save(path, optimize=True)
         img = Image.open(path)
     print("wrote", path.relative_to(ROOT), f"{img.width}x{img.height}", f"{path.stat().st_size // 1024} KiB")
 
@@ -132,6 +133,20 @@ def gif(page: Page, lang: str, name: str, frames: int = 16, interval_ms: int = 5
     path = OUT / lang / f"{name}.gif"
     images[0].save(path, save_all=True, append_images=images[1:], duration=interval_ms, loop=0, optimize=True)
     print("wrote", path.relative_to(ROOT), f"{path.stat().st_size // 1024} KiB")
+
+
+def wide_shot(browser) -> None:
+    """Japanese 1600x960 shot for the company website's open-source page.
+
+    The website registers this file at exactly 1600x960, so it is not shrunk to MAX_WIDTH.
+    """
+    page = browser.new_page(viewport={"width": 1600, "height": 960})
+    open_ui(page, "ja")
+    select(page, 1002)
+    point_row(page, "RoomTemp").click()
+    page.wait_for_timeout(1500)
+    shoot(page, "ja", "overview-wide", max_width=None)
+    page.close()
 
 
 def run_lang(browser, lang: str) -> None:
@@ -178,14 +193,8 @@ def run_lang(browser, lang: str) -> None:
     close_dialogs(page)
     page.close()
 
-    if lang == "ja":  # wide shot for the company website's open-source page
-        page = browser.new_page(viewport={"width": 1600, "height": 960})
-        open_ui(page, lang)
-        select(page, 1002)
-        point_row(page, "RoomTemp").click()
-        page.wait_for_timeout(1500)
-        shoot(page, lang, "overview-wide")
-        page.close()
+    if lang == "ja":
+        wide_shot(browser)
 
     if lang == "en":
         page = browser.new_page(viewport=VIEWPORT, color_scheme="dark")
@@ -200,6 +209,7 @@ def run_lang(browser, lang: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--lang", choices=LANGS, action="append")
+    ap.add_argument("--wide-only", action="store_true", help="only retake the 1600x960 website shot (ja/overview-wide.png)")
     ap.add_argument("--warmup", type=float, default=20, help="seconds of simulation before the first shot")
     args = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
@@ -208,8 +218,11 @@ def main() -> None:
             time.sleep(args.warmup)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
-                for lang in args.lang or LANGS:
-                    run_lang(browser, lang)
+                if args.wide_only:
+                    wide_shot(browser)
+                else:
+                    for lang in args.lang or LANGS:
+                        run_lang(browser, lang)
                 browser.close()
         finally:
             proc.terminate()
